@@ -3,367 +3,279 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>宝可梦图鉴 (Pokedex)</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
-    <style>
-        .pokemon-card {
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-        }
-        .pokemon-card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-        }
-        .type-normal { background-color: #A8A878; }
-        .type-fire { background-color: #F08030; }
-        .type-water { background-color: #6890F0; }
-        .type-grass { background-color: #78C850; }
-        .type-electric { background-color: #F8D030; }
-        .type-ice { background-color: #98D8D8; }
-        .type-fighting { background-color: #C03028; }
-        .type-poison { background-color: #A040A0; }
-        .type-ground { background-color: #E0C068; }
-        .type-flying { background-color: #A890F0; }
-        .type-psychic { background-color: #F85888; }
-        .type-bug { background-color: #A8B820; }
-        .type-rock { background-color: #B8A038; }
-        .type-ghost { background-color: #705898; }
-        .type-dragon { background-color: #7038F8; }
-        .type-dark { background-color: #705848; }
-        .type-steel { background-color: #B8B8D0; }
-        .type-fairy { background-color: #EE99AC; }
-
-        .loading-spinner {
-            border: 4px solid rgba(0, 0, 0, 0.1);
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            border-left-color: #3b82f6;
-            animation: spin 1s linear infinite;
-        }
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
-
-        .modal-enter-active, .modal-leave-active {
-            transition: opacity 0.3s ease;
-        }
-        .modal-enter-from, .modal-leave-to {
-            opacity: 0;
-        }
-        .modal-content-enter-active, .modal-content-leave-active {
-            transition: transform 0.3s ease, opacity 0.3s ease;
-        }
-        .modal-content-enter-from, .modal-content-leave-to {
-            transform: scale(0.9);
-            opacity: 0;
-        }
-    </style>
+    <meta name="theme-color" content="#ef4444">
+    <meta name="description" content="关都与城都地区宝可梦图鉴，支持搜索、属性筛选、收藏与能力值查看。">
+    <title>宝可梦图鉴 · 关都与城都</title>
+    <link rel="preconnect" href="https://unpkg.com">
+    <link rel="preconnect" href="https://pokeapi.co">
+    <link rel="stylesheet" href="styles.css">
+    <script>
+        try {
+            const savedTheme = localStorage.getItem('pokedex-theme');
+            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            document.documentElement.dataset.theme = savedTheme || (prefersDark ? 'dark' : 'light');
+        } catch (_) {}
+    </script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js" defer></script>
+    <script src="app.js" defer></script>
 </head>
-<body class="bg-gray-100 min-h-screen">
-    <div id="app" class="container mx-auto px-4 py-8">
-        <!-- Header -->
-        <header class="text-center mb-12">
-            <h1 class="text-4xl font-bold text-red-600 mb-4">宝可梦图鉴</h1>
-            <p class="text-gray-600">探索神奇宝贝的世界！</p>
-        </header>
+<body>
+    <div id="app" v-cloak>
+        <div class="background-orb background-orb--one" aria-hidden="true"></div>
+        <div class="background-orb background-orb--two" aria-hidden="true"></div>
 
-        <!-- Search and Filter -->
-        <div class="bg-white rounded-xl shadow-md p-6 mb-8 flex flex-col md:flex-row gap-4 items-center justify-between">
-            <div class="relative w-full md:w-96">
-                <input 
-                    v-model="searchQuery" 
-                    type="text" 
-                    placeholder="搜索名字或编号..." 
-                    class="w-full pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
-                >
-                <svg class="absolute left-3 top-2.5 h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-                </svg>
-            </div>
-            
-            <div class="flex flex-wrap gap-2 justify-center">
-                <button 
-                    @click="selectedType = 'all'"
-                    :class="selectedType === 'all' ? 'bg-red-500 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'"
-                    class="px-4 py-1 rounded-full text-sm font-medium transition-colors"
-                >
-                    全部
-                </button>
-                <button 
-                    v-for="type in pokemonTypes" 
-                    :key="type.name"
-                    @click="selectedType = type.name"
-                    :class="[
-                        selectedType === type.name ? 'ring-2 ring-offset-2 ring-red-500 shadow-md' : '',
-                        `type-${type.name}`
-                    ]"
-                    class="px-3 py-1 rounded-full text-xs font-bold text-white uppercase tracking-wider"
-                >
-                    {{ type.displayName }}
-                </button>
-            </div>
-        </div>
+        <div class="site-shell">
+            <header class="topbar">
+                <a class="brand" href="#top" aria-label="返回宝可梦图鉴首页">
+                    <span class="pokeball" aria-hidden="true"><span></span></span>
+                    <span class="brand-copy">
+                        <strong>POKÉDEX</strong>
+                        <small>宝可梦图鉴</small>
+                    </span>
+                </a>
 
-        <!-- Pokemon Grid -->
-        <div v-if="loading" class="flex flex-col items-center justify-center py-20">
-            <div class="loading-spinner mb-4"></div>
-            <p class="text-gray-500">正在召唤宝可梦 (加载前251只)...</p>
-        </div>
-
-        <div v-else-if="filteredPokemon.length === 0" class="text-center py-20 text-gray-500">
-            <p class="text-xl">没找到符合条件的宝可梦呢...</p>
-        </div>
-
-        <div v-else class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
-            <div 
-                v-for="pokemon in filteredPokemon" 
-                :key="pokemon.id"
-                @click="showDetail(pokemon)"
-                class="pokemon-card bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl cursor-pointer"
-            >
-                <div class="bg-gray-50 p-6 flex justify-center items-center relative h-48">
-                    <span class="absolute top-3 left-3 text-gray-300 font-bold text-lg">#{{ String(pokemon.id).padStart(3, '0') }}</span>
-                    <img 
-                        :src="pokemon.image" 
-                        :alt="pokemon.name"
-                        class="w-32 h-32 object-contain"
-                        loading="lazy"
-                    >
+                <div class="topbar-actions">
+                    <span class="region-badge"><span class="status-dot"></span>关都 · 城都</span>
+                    <button class="icon-button" type="button" @click="toggleTheme" :aria-label="theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'">
+                        <svg v-if="theme === 'dark'" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.36-6.36-1.42 1.42M7.05 16.95l-1.42 1.42m12.73 0-1.42-1.42M7.05 7.05 5.63 5.63M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z"/></svg>
+                        <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.5 8.5 0 1 0 20.2 15Z"/></svg>
+                    </button>
                 </div>
-                <div class="p-4">
-                    <h2 class="text-xl font-bold text-gray-800 mb-1 capitalize">{{ pokemon.chineseName || pokemon.name }}</h2>
-                    <p class="text-xs text-gray-400 mb-2 uppercase tracking-wide">{{ pokemon.name }}</p>
-                    <div class="flex gap-2">
-                        <span 
-                            v-for="type in pokemon.types" 
-                            :key="type"
-                            :class="`type-${type}`"
-                            class="px-2 py-0.5 rounded text-[10px] font-bold text-white uppercase"
-                        >
-                            {{ typeTranslations[type] || type }}
-                        </span>
+            </header>
+
+            <main id="top">
+                <section class="hero" aria-labelledby="page-title">
+                    <div class="hero-copy">
+                        <p class="eyebrow"><span>GEN 01—02</span> TRAINER DATABASE</p>
+                        <h1 id="page-title">遇见你的<br><strong>宝可梦伙伴</strong></h1>
+                        <p class="hero-description">探索关都与城都地区的宝可梦。按名称、编号、世代或属性快速检索，把喜欢的伙伴加入收藏。</p>
+                        <div class="hero-actions">
+                            <button class="primary-button" type="button" @click="focusSearch">
+                                开始探索
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                            </button>
+                            <button class="secondary-button" type="button" @click="showRandomPokemon" :disabled="pokemonList.length === 0">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 4h3v3M3 17l5-5 4 4 9-9M18 20h3v-3M15 17l2 2 4-4M3 7l3-3 3 3"/></svg>
+                                随机遇见
+                            </button>
+                        </div>
                     </div>
+
+                    <div class="hero-panel" aria-label="图鉴概览">
+                        <div class="hero-panel-glow"></div>
+                        <div class="hero-panel-head">
+                            <span>图鉴同步状态</span>
+                            <span :class="['sync-status', { 'is-loading': loading }]">{{ loading ? '同步中' : (loadError ? '部分可用' : '已就绪') }}</span>
+                        </div>
+                        <div class="hero-count">
+                            <strong>{{ officialCount }}</strong>
+                            <span>/ 251</span>
+                        </div>
+                        <p>已载入宝可梦资料</p>
+                        <div class="progress-track" role="progressbar" aria-label="图鉴加载进度" aria-valuemin="0" aria-valuemax="251" :aria-valuenow="officialCount">
+                            <span :style="{ width: loadProgress + '%' }"></span>
+                        </div>
+                        <div class="hero-metrics">
+                            <div><strong>18</strong><span>种属性</span></div>
+                            <div><strong>2</strong><span>个世代</span></div>
+                            <div><strong>{{ favorites.size }}</strong><span>个收藏</span></div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="explorer" aria-labelledby="explorer-title">
+                    <div class="section-heading">
+                        <div>
+                            <p class="section-kicker">POKÉMON INDEX</p>
+                            <h2 id="explorer-title">图鉴检索</h2>
+                        </div>
+                        <p>当前显示 <strong>{{ filteredPokemon.length }}</strong> 只<span v-if="loading">，数据仍在载入</span></p>
+                    </div>
+
+                    <div class="control-panel">
+                        <div class="control-row control-row--main">
+                            <label class="search-box">
+                                <span class="sr-only">搜索宝可梦</span>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.35-4.35m2.35-5.15a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z"/></svg>
+                                <input ref="searchInput" v-model.trim="searchQuery" type="search" placeholder="搜索名称或编号，例如：皮卡丘、#025" autocomplete="off">
+                                <kbd>Ctrl K</kbd>
+                                <button v-if="searchQuery" type="button" @click="searchQuery = ''" aria-label="清空搜索">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
+                                </button>
+                            </label>
+
+                            <label class="select-box">
+                                <span class="sr-only">排序方式</span>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h12M4 12h9M4 17h6m8-8v10m0 0-3-3m3 3 3-3"/></svg>
+                                <select v-model="sortBy" aria-label="排序方式">
+                                    <option value="id-asc">编号：从小到大</option>
+                                    <option value="id-desc">编号：从大到小</option>
+                                    <option value="name">名称：拼音顺序</option>
+                                    <option value="total-desc">能力总值：从高到低</option>
+                                    <option value="attack-desc">攻击：从高到低</option>
+                                    <option value="speed-desc">速度：从高到低</option>
+                                </select>
+                            </label>
+
+                            <button :class="['favorite-filter', { active: showFavoritesOnly }]" type="button" @click="showFavoritesOnly = !showFavoritesOnly" :aria-pressed="showFavoritesOnly">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.7-7.5 1.1-1.1a5.5 5.5 0 0 0 0-7.8Z"/></svg>
+                                只看收藏
+                                <span>{{ favorites.size }}</span>
+                            </button>
+                        </div>
+
+                        <div class="control-row control-row--filters">
+                            <div class="segmented-control" aria-label="按世代筛选">
+                                <button v-for="generation in generations" :key="generation.value" type="button" @click="selectedGeneration = generation.value" :class="{ active: selectedGeneration === generation.value }" :aria-pressed="selectedGeneration === generation.value">
+                                    {{ generation.label }}
+                                </button>
+                            </div>
+
+                            <div class="type-filter" aria-label="按属性筛选">
+                                <button type="button" @click="selectedType = 'all'" :class="['type-filter-button', 'type-filter-button--all', { active: selectedType === 'all' }]" :aria-pressed="selectedType === 'all'">全部属性</button>
+                                <button v-for="type in pokemonTypes" :key="type.name" type="button" @click="selectedType = type.name" :class="['type-filter-button', { active: selectedType === type.name }]" :style="{ '--type-color': type.color }" :aria-pressed="selectedType === type.name">
+                                    <span></span>{{ type.displayName }}
+                                </button>
+                            </div>
+                        </div>
+
+                        <div v-if="hasActiveFilters" class="active-filter-row">
+                            <span>已启用筛选条件</span>
+                            <button type="button" @click="resetFilters">全部重置</button>
+                        </div>
+                    </div>
+
+                    <div v-if="loading" class="loading-banner" aria-live="polite">
+                        <div class="mini-pokeball" aria-hidden="true"></div>
+                        <div>
+                            <strong>正在同步图鉴资料 · {{ officialCount }}/251</strong>
+                            <span>首次访问需要一点时间，之后会从本地缓存快速载入。</span>
+                        </div>
+                        <div class="loading-line"><span :style="{ width: loadProgress + '%' }"></span></div>
+                    </div>
+
+                    <div v-if="loadError" class="error-banner" role="alert">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.8 2 18.2A2 2 0 0 0 3.7 21h16.6a2 2 0 0 0 1.7-2.8L13.7 3.8a2 2 0 0 0-3.4 0Z"/></svg>
+                        <div><strong>部分资料暂时无法载入</strong><span>{{ loadError }}</span></div>
+                        <button type="button" @click="refreshData">重新加载</button>
+                    </div>
+
+                    <div v-if="filteredPokemon.length" class="pokemon-grid">
+                        <article v-for="pokemon in filteredPokemon" :key="pokemon.id" class="pokemon-card" :style="{ '--type-color': typeColors[pokemon.types[0]] || typeColors.normal }">
+                            <button class="favorite-button" type="button" @click="toggleFavorite(pokemon.id)" :class="{ active: isFavorite(pokemon.id) }" :aria-label="isFavorite(pokemon.id) ? `取消收藏${pokemon.chineseName}` : `收藏${pokemon.chineseName}`">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.7-7.5 1.1-1.1a5.5 5.5 0 0 0 0-7.8Z"/></svg>
+                            </button>
+                            <button class="card-main" type="button" @click="showDetail(pokemon)" :aria-label="`查看${pokemon.chineseName}的详细资料`">
+                                <div class="card-art">
+                                    <span class="card-number">#{{ formatId(pokemon.id) }}</span>
+                                    <span class="card-generation">{{ shortGeneration(pokemon.id) }}</span>
+                                    <div class="card-orbit" aria-hidden="true"></div>
+                                    <img :src="pokemon.image || imageFallback" :alt="pokemon.chineseName" loading="lazy" width="180" height="180" @error="handleImageError">
+                                </div>
+                                <div class="card-content">
+                                    <div class="card-title-row">
+                                        <div>
+                                            <h3>{{ pokemon.chineseName }}</h3>
+                                            <p>{{ pokemon.name }}</p>
+                                        </div>
+                                        <span class="base-total" title="能力总值">{{ statTotal(pokemon) }}</span>
+                                    </div>
+                                    <div class="type-list">
+                                        <span v-for="type in pokemon.types" :key="type" class="type-pill" :style="{ '--type-color': typeColors[type] }">{{ typeTranslations[type] || type }}</span>
+                                    </div>
+                                    <div class="card-footer">
+                                        <span>查看资料</span>
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                                    </div>
+                                </div>
+                            </button>
+                        </article>
+                    </div>
+
+                    <div v-else-if="!loading" class="empty-state">
+                        <div class="empty-pokeball" aria-hidden="true"><span></span></div>
+                        <h3>{{ showFavoritesOnly && favorites.size === 0 ? '收藏夹还是空的' : '没有找到对应的宝可梦' }}</h3>
+                        <p>{{ showFavoritesOnly && favorites.size === 0 ? '点击卡片右上角的爱心，把喜欢的伙伴收藏起来。' : '试试更换关键词、世代或属性筛选条件。' }}</p>
+                        <button type="button" @click="resetFilters">重置筛选</button>
+                    </div>
+                </section>
+            </main>
+
+            <footer class="site-footer">
+                <div class="brand brand--footer">
+                    <span class="pokeball" aria-hidden="true"><span></span></span>
+                    <span class="brand-copy"><strong>POKÉDEX</strong><small>宝可梦图鉴</small></span>
                 </div>
-            </div>
+                <p>资料与图片来自 <a href="https://pokeapi.co/" target="_blank" rel="noreferrer">PokéAPI</a> · 数据会缓存在当前设备</p>
+                <button type="button" @click="refreshData" :disabled="loading">{{ loading ? '正在同步' : '刷新资料' }}</button>
+            </footer>
         </div>
 
-        <!-- Detail Modal -->
-        <transition name="modal">
-            <div v-if="selectedPokemon" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-60" @click.self="closeDetail">
-                <transition name="modal-content">
-                    <div v-if="selectedPokemon" class="bg-white rounded-3xl overflow-hidden max-w-lg w-full shadow-2xl relative">
-                        <button @click="closeDetail" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 z-10">
-                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="6 18L18 6M6 6l12 12"></path>
-                            </svg>
+        <button v-show="showBackToTop" class="back-to-top" type="button" @click="scrollToTop" aria-label="回到页面顶部">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+        </button>
+
+        <teleport to="body">
+            <transition name="modal">
+                <div v-if="selectedPokemon" class="modal-backdrop" @click.self="closeDetail" role="presentation">
+                    <section ref="dialogPanel" class="detail-dialog" role="dialog" aria-modal="true" :aria-labelledby="`pokemon-title-${selectedPokemon.id}`" tabindex="-1">
+                        <button class="dialog-close" type="button" @click="closeDetail" aria-label="关闭详情">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
                         </button>
 
-                        <div :class="`type-${selectedPokemon.types[0]}`" class="h-48 flex justify-center items-center p-8 relative">
-                            <span class="absolute top-6 left-8 text-white text-opacity-30 font-bold text-6xl">#{{ String(selectedPokemon.id).padStart(3, '0') }}</span>
-                            <img :src="selectedPokemon.image" :alt="selectedPokemon.name" class="w-48 h-48 object-contain z-10 drop-shadow-lg">
+                        <div class="dialog-visual" :style="{ '--type-color': typeColors[selectedPokemon.types[0]] || typeColors.normal }">
+                            <span class="dialog-number">#{{ formatId(selectedPokemon.id) }}</span>
+                            <span class="dialog-generation">{{ generationName(selectedPokemon.id) }}</span>
+                            <div class="dialog-orbit" aria-hidden="true"></div>
+                            <img :src="selectedPokemon.image || imageFallback" :alt="selectedPokemon.chineseName" @error="handleImageError">
+                            <button class="dialog-favorite" type="button" @click="toggleFavorite(selectedPokemon.id)" :class="{ active: isFavorite(selectedPokemon.id) }" :aria-label="isFavorite(selectedPokemon.id) ? '取消收藏' : '加入收藏'">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.7-7.5 1.1-1.1a5.5 5.5 0 0 0 0-7.8Z"/></svg>
+                                {{ isFavorite(selectedPokemon.id) ? '已收藏' : '收藏' }}
+                            </button>
                         </div>
 
-                        <div class="p-8 pt-4">
-                            <div class="text-center mb-6">
-                                <h2 class="text-3xl font-bold text-gray-800 mb-1 capitalize">{{ selectedPokemon.chineseName || selectedPokemon.name }}</h2>
-                                <p class="text-gray-400 uppercase tracking-widest text-sm mb-4">{{ selectedPokemon.name }}</p>
-                                <div class="flex justify-center gap-3">
-                                    <span 
-                                        v-for="type in selectedPokemon.types" 
-                                        :key="type"
-                                        :class="`type-${type}`"
-                                        class="px-4 py-1 rounded-full text-xs font-bold text-white uppercase shadow-sm"
-                                    >
-                                        {{ typeTranslations[type] || type }}
-                                    </span>
+                        <div class="dialog-content">
+                            <div class="dialog-heading">
+                                <div>
+                                    <p>{{ selectedPokemon.name }}</p>
+                                    <h2 :id="`pokemon-title-${selectedPokemon.id}`">{{ selectedPokemon.chineseName }}</h2>
+                                </div>
+                                <div class="type-list">
+                                    <span v-for="type in selectedPokemon.types" :key="type" class="type-pill" :style="{ '--type-color': typeColors[type] }">{{ typeTranslations[type] || type }}</span>
                                 </div>
                             </div>
 
-                            <div class="grid grid-cols-2 gap-4 mb-8">
-                                <div class="bg-gray-50 p-3 rounded-2xl text-center">
-                                    <p class="text-gray-400 text-xs mb-1">身高</p>
-                                    <p class="font-bold text-gray-700">{{ selectedPokemon.height / 10 }}m</p>
-                                </div>
-                                <div class="bg-gray-50 p-3 rounded-2xl text-center">
-                                    <p class="text-gray-400 text-xs mb-1">体重</p>
-                                    <p class="font-bold text-gray-700">{{ selectedPokemon.weight / 10 }}kg</p>
+                            <div class="quick-stats">
+                                <div><span>身高</span><strong>{{ formatHeight(selectedPokemon.height) }}</strong></div>
+                                <div><span>体重</span><strong>{{ formatWeight(selectedPokemon.weight) }}</strong></div>
+                                <div><span>能力总值</span><strong>{{ statTotal(selectedPokemon) }}</strong></div>
+                            </div>
+
+                            <div class="stats-section">
+                                <div class="stats-heading"><h3>基础能力</h3><span>BASE STATS</span></div>
+                                <div class="stat-row" v-for="stat in selectedPokemon.stats" :key="stat.name">
+                                    <span>{{ statTranslations[stat.name] || stat.name }}</span>
+                                    <strong>{{ stat.value }}</strong>
+                                    <div class="stat-track"><span :style="{ width: statPercent(stat.value) + '%', '--type-color': typeColors[selectedPokemon.types[0]] }"></span></div>
                                 </div>
                             </div>
 
-                            <div v-if="selectedPokemon.stats" class="space-y-3">
-                                <h3 class="text-sm font-bold text-gray-500 uppercase tracking-wider mb-4">能力数值</h3>
-                                <div v-for="stat in selectedPokemon.stats" :key="stat.name" class="flex items-center gap-4">
-                                    <span class="text-xs font-bold text-gray-400 w-24 uppercase">{{ statTranslations[stat.name] || stat.name }}</span>
-                                    <div class="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-                                        <div 
-                                            :style="{ width: `${(stat.value / 255) * 100}%` }" 
-                                            :class="`type-${selectedPokemon.types[0]}`"
-                                            class="h-full transition-all duration-1000"
-                                        ></div>
-                                    </div>
-                                    <span class="text-xs font-bold text-gray-600 w-8 text-right">{{ stat.value }}</span>
-                                </div>
+                            <div class="dialog-navigation">
+                                <button type="button" @click="navigateDetail(-1)" :disabled="filteredPokemon.length < 2">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                                    上一只
+                                </button>
+                                <span>可使用 ← → 切换</span>
+                                <button type="button" @click="navigateDetail(1)" :disabled="filteredPokemon.length < 2">
+                                    下一只
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                                </button>
                             </div>
                         </div>
-                    </div>
-                </transition>
-            </div>
-        </transition>
+                    </section>
+                </div>
+            </transition>
+        </teleport>
     </div>
-
-    <script>
-        const { createApp, ref, onMounted, computed } = Vue;
-
-        createApp({
-            setup() {
-                const pokemonList = ref([]);
-                const loading = ref(true);
-                const searchQuery = ref('');
-                const selectedType = ref('all');
-                const selectedPokemon = ref(null);
-
-                // 预置第一、二世代共 251 只宝可梦的中文名称
-                const chineseNames = {
-                    1: "妙蛙种子", 2: "妙蛙草", 3: "妙蛙花", 4: "小火龙", 5: "火恐龙", 6: "喷火龙", 7: "杰尼龟", 8: "卡咪龟", 9: "水箭龟", 10: "绿毛虫",
-                    11: "铁甲蛹", 12: "巴大蝶", 13: "独角虫", 14: "铁壳蛹", 15: "大针蜂", 16: "波波", 17: "比比鸟", 18: "大比鸟", 19: "小拉达", 20: "拉达",
-                    21: "烈雀", 22: "大嘴雀", 23: "阿柏蛇", 24: "阿柏怪", 25: "皮卡丘", 26: "雷丘", 27: "穿山鼠", 28: "穿山王", 29: "尼多兰", 30: "尼多娜",
-                    31: "尼多后", 32: "尼多朗", 33: "尼多力诺", 34: "尼多王", 35: "皮皮", 36: "皮可西", 37: "六尾", 38: "九尾", 39: "胖丁", 40: "胖可丁",
-                    41: "超音蝠", 42: "大嘴蝠", 43: "走路草", 44: "臭臭花", 45: "霸王花", 46: "派拉斯", 47: "派拉斯特", 48: "毛球", 49: "摩鲁蛾", 50: "地鼠",
-                    51: "三地鼠", 52: "喵喵", 53: "猫老大", 54: "可达鸭", 55: "哥达鸭", 56: "猴怪", 57: "火暴猴", 58: "卡蒂狗", 59: "风速狗", 60: "蚊香蝌蚪",
-                    61: "蚊香君", 62: "蚊香泳士", 63: "凯西", 64: "勇基拉", 65: "胡地", 66: "腕力", 67: "豪力", 68: "怪力", 69: "喇叭芽", 70: "口呆花",
-                    71: "大食花", 72: "玛瑙水母", 73: "毒刺水母", 74: "小拳石", 75: "隆隆石", 76: "隆隆岩", 77: "小火马", 78: "烈焰马", 79: "呆呆兽", 80: "呆壳兽",
-                    81: "小磁怪", 82: "三合一磁怪", 83: "大葱鸭", 84: "嘟嘟", 85: "嘟嘟利", 86: "小海狮", 87: "白海狮", 88: "臭泥", 89: "臭臭泥", 90: "大舌贝",
-                    91: "刺甲贝", 92: "鬼斯", 93: "鬼斯通", 94: "耿鬼", 95: "大岩蛇", 96: "催眠貘", 97: "引梦貘人", 98: "大钳蟹", 99: "巨钳蟹", 100: "雷电球",
-                    101: "顽皮雷弹", 102: "蛋蛋", 103: "椰蛋树", 104: "卡拉卡拉", 105: "嘎拉嘎拉", 106: "飞腿郎", 107: "快拳郎", 108: "大舌头", 109: "瓦斯弹", 110: "双弹瓦斯",
-                    111: "独角犀牛", 112: "钻角犀兽", 113: "吉利蛋", 114: "蔓藤怪", 115: "袋兽", 116: "墨海马", 117: "海刺龙", 118: "角金鱼", 119: "金鱼王", 120: "海星星",
-                    121: "宝石海星", 122: "魔墙人偶", 123: "飞天螳螂", 124: "迷唇姐", 125: "电击兽", 126: "鸭嘴火兽", 127: "凯罗斯", 128: "肯泰罗", 129: "鲤鱼王", 130: "暴鲤龙",
-                    131: "拉普拉斯", 132: "百变怪", 133: "伊布", 134: "水伊布", 135: "雷伊布", 136: "火伊布", 137: "多边兽", 138: "菊石兽", 139: "多刺菊石兽", 140: "化石盔",
-                    141: "镰刀盔", 142: "化石翼龙", 143: "卡比兽", 144: "急冻鸟", 145: "闪电鸟", 146: "火焰鸟", 147: "迷你龙", 148: "哈克龙", 149: "快龙", 150: "超梦", 151: "梦幻",
-                    152: "菊草叶", 153: "月桂叶", 154: "大竺葵", 155: "火球鼠", 156: "火岩鼠", 157: "火暴兽", 158: "小锯鳄", 159: "蓝鳄", 160: "大力鳄", 161: "尾立",
-                    162: "大尾立", 163: "咕咕", 164: "猫头夜鹰", 165: "芭瓢虫", 166: "安瓢虫", 167: "圆丝蛛", 168: "阿利多斯", 169: "叉字蝠", 170: "灯笼鱼", 171: "电灯怪",
-                    172: "皮丘", 173: "皮宝宝", 174: "宝宝丁", 175: "波克比", 176: "波克基古", 177: "天然雀", 178: "天然鸟", 179: "咩利羊", 180: "茸茸羊", 181: "电龙",
-                    182: "美丽花", 183: "玛力露", 184: "玛力露丽", 185: "胡说树", 186: "蚊香蛙皇", 187: "毽子草", 188: "毽子花", 189: "毽子棉", 190: "长尾怪手", 191: "向日种子",
-                    192: "向日花怪", 193: "蜻蜻蜓", 194: "乌波", 195: "沼王", 196: "太阳伊布", 197: "月亮伊布", 198: "黑暗鸦", 199: "呆呆王", 200: "梦妖", 201: "未知图腾",
-                    202: "果然翁", 203: "麒麟奇", 204: "榛果球", 205: "佛烈托斯", 206: "土龙弟弟", 207: "天蝎", 208: "大钢蛇", 209: "布鲁", 210: "布鲁皇", 211: "千针鱼",
-                    212: "巨钳螳螂", 213: "壶壶", 214: "赫拉克罗斯", 215: "狃拉", 216: "熊宝宝", 217: "圈圈熊", 218: "熔岩虫", 219: "熔岩蜗牛", 220: "小山猪", 221: "长毛猪",
-                    222: "太阳珊瑚", 223: "铁炮鱼", 224: "章鱼桶", 225: "信使鸟", 226: "巨翅飞鱼", 227: "盔甲鸟", 228: "戴鲁比", 229: "黑鲁加", 230: "刺龙王", 231: "小小象",
-                    232: "顿甲", 233: "多边兽Ⅱ", 234: "惊角鹿", 235: "图图犬", 236: "巴尔郎", 237: "柯波朗", 238: "迷唇娃", 239: "电击怪", 240: "小鸭嘴龙", 241: "大奶罐",
-                    242: "幸福蛋", 243: "雷公", 244: "炎帝", 245: "水君", 246: "幼基拉斯", 247: "沙基拉斯", 248: "班基拉斯", 249: "洛奇亚", 250: "凤王", 251: "雪拉比"
-                };
-
-                const typeTranslations = {
-                    normal: '普通', fire: '火', water: '水', grass: '草',
-                    electric: '电', ice: '冰', fighting: '格斗', poison: '毒',
-                    ground: '地面', flying: '飞行', psychic: '超能力', bug: '虫',
-                    rock: '岩石', ghost: '幽灵', dragon: '龙', dark: '恶',
-                    steel: '钢', fairy: '妖精'
-                };
-
-                const statTranslations = {
-                    hp: '生命值', attack: '攻击', defense: '防御',
-                    'special-attack': '特攻', 'special-defense': '特防', speed: '速度'
-                };
-
-                const pokemonTypes = Object.entries(typeTranslations).map(([name, displayName]) => ({
-                    name, displayName
-                }));
-
-                const fetchPokemon = async () => {
-                    try {
-                        loading.value = true;
-                        // 加载前 251 只宝可梦 (Gen 1 + Gen 2)
-                        const response = await fetch('https://pokeapi.co/api/v2/pokemon?limit=251');
-                        const data = await response.json();
-                        
-                        const detailedPromises = data.results.map(async (p) => {
-                            const res = await fetch(p.url);
-                            const details = await res.json();
-                            
-                            return {
-                                id: details.id,
-                                name: details.name,
-                                chineseName: chineseNames[details.id] || details.name,
-                                image: details.sprites.other['official-artwork'].front_default,
-                                types: details.types.map(t => t.type.name),
-                                height: details.height,
-                                weight: details.weight,
-                                stats: details.stats.map(s => ({
-                                    name: s.stat.name,
-                                    value: s.base_stat
-                                }))
-                            };
-                        });
-
-                        const apiPokemon = await Promise.all(detailedPromises);
-
-                        // 自定义宝可梦“小李”
-                        const customPokemon = {
-                            id: 999,
-                            name: "Xiao Li",
-                            chineseName: "小李",
-                            image: "xiaoli.jpg", 
-                            types: ["normal", "fighting"],
-                            height: 175,
-                            weight: 700,
-                            stats: [
-                                { name: 'hp', value: 100 },
-                                { name: 'attack', value: 120 },
-                                { name: 'defense', value: 80 },
-                                { name: 'special-attack', value: 60 },
-                                { name: 'special-defense', value: 80 },
-                                { name: 'speed', value: 110 }
-                            ]
-                        };
-
-                        pokemonList.value = [customPokemon, ...apiPokemon];
-                    } catch (error) {
-                        console.error('Error fetching pokemon:', error);
-                    } finally {
-                        loading.value = false;
-                    }
-                };
-
-                const filteredPokemon = computed(() => {
-                    return pokemonList.value.filter(pokemon => {
-                        const searchLower = searchQuery.value.toLowerCase();
-                        const matchesSearch = 
-                            pokemon.name.toLowerCase().includes(searchLower) || 
-                            (pokemon.chineseName && pokemon.chineseName.includes(searchQuery.value)) ||
-                            String(pokemon.id).includes(searchQuery.value);
-                        const matchesType = selectedType.value === 'all' || pokemon.types.includes(selectedType.value);
-                        return matchesSearch && matchesType;
-                    });
-                });
-
-                const showDetail = (pokemon) => {
-                    selectedPokemon.value = pokemon;
-                    document.body.style.overflow = 'hidden'; // 防止背景滚动
-                };
-
-                const closeDetail = () => {
-                    selectedPokemon.value = null;
-                    document.body.style.overflow = 'auto';
-                };
-
-                onMounted(fetchPokemon);
-
-                return {
-                    pokemonList,
-                    loading,
-                    searchQuery,
-                    selectedType,
-                    pokemonTypes,
-                    typeTranslations,
-                    statTranslations,
-                    filteredPokemon,
-                    selectedPokemon,
-                    showDetail,
-                    closeDetail
-                };
-            }
-        }).mount('#app');
-    </script>
 </body>
 </html>
