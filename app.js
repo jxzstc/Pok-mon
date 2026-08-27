@@ -1,453 +1,1245 @@
 const { createApp, ref, computed, onMounted, onBeforeUnmount, nextTick } = Vue;
 
-const POKEMON_LIMIT = 251;
-const CACHE_KEY = 'pokedex-data-v3';
-const CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
-const FAVORITES_KEY = 'pokedex-favorites';
-const THEME_KEY = 'pokedex-theme';
+const {
+    moves,
+    species,
+    maps,
+    typeNames,
+    typeColors,
+    typeChart
+} = window.POKEMON_GAME_DATA;
 
-const chineseNames = Object.freeze({
-    1: '妙蛙种子', 2: '妙蛙草', 3: '妙蛙花', 4: '小火龙', 5: '火恐龙', 6: '喷火龙', 7: '杰尼龟', 8: '卡咪龟', 9: '水箭龟', 10: '绿毛虫',
-    11: '铁甲蛹', 12: '巴大蝶', 13: '独角虫', 14: '铁壳蛹', 15: '大针蜂', 16: '波波', 17: '比比鸟', 18: '大比鸟', 19: '小拉达', 20: '拉达',
-    21: '烈雀', 22: '大嘴雀', 23: '阿柏蛇', 24: '阿柏怪', 25: '皮卡丘', 26: '雷丘', 27: '穿山鼠', 28: '穿山王', 29: '尼多兰', 30: '尼多娜',
-    31: '尼多后', 32: '尼多朗', 33: '尼多力诺', 34: '尼多王', 35: '皮皮', 36: '皮可西', 37: '六尾', 38: '九尾', 39: '胖丁', 40: '胖可丁',
-    41: '超音蝠', 42: '大嘴蝠', 43: '走路草', 44: '臭臭花', 45: '霸王花', 46: '派拉斯', 47: '派拉斯特', 48: '毛球', 49: '摩鲁蛾', 50: '地鼠',
-    51: '三地鼠', 52: '喵喵', 53: '猫老大', 54: '可达鸭', 55: '哥达鸭', 56: '猴怪', 57: '火暴猴', 58: '卡蒂狗', 59: '风速狗', 60: '蚊香蝌蚪',
-    61: '蚊香君', 62: '蚊香泳士', 63: '凯西', 64: '勇基拉', 65: '胡地', 66: '腕力', 67: '豪力', 68: '怪力', 69: '喇叭芽', 70: '口呆花',
-    71: '大食花', 72: '玛瑙水母', 73: '毒刺水母', 74: '小拳石', 75: '隆隆石', 76: '隆隆岩', 77: '小火马', 78: '烈焰马', 79: '呆呆兽', 80: '呆壳兽',
-    81: '小磁怪', 82: '三合一磁怪', 83: '大葱鸭', 84: '嘟嘟', 85: '嘟嘟利', 86: '小海狮', 87: '白海狮', 88: '臭泥', 89: '臭臭泥', 90: '大舌贝',
-    91: '刺甲贝', 92: '鬼斯', 93: '鬼斯通', 94: '耿鬼', 95: '大岩蛇', 96: '催眠貘', 97: '引梦貘人', 98: '大钳蟹', 99: '巨钳蟹', 100: '雷电球',
-    101: '顽皮雷弹', 102: '蛋蛋', 103: '椰蛋树', 104: '卡拉卡拉', 105: '嘎拉嘎拉', 106: '飞腿郎', 107: '快拳郎', 108: '大舌头', 109: '瓦斯弹', 110: '双弹瓦斯',
-    111: '独角犀牛', 112: '钻角犀兽', 113: '吉利蛋', 114: '蔓藤怪', 115: '袋兽', 116: '墨海马', 117: '海刺龙', 118: '角金鱼', 119: '金鱼王', 120: '海星星',
-    121: '宝石海星', 122: '魔墙人偶', 123: '飞天螳螂', 124: '迷唇姐', 125: '电击兽', 126: '鸭嘴火兽', 127: '凯罗斯', 128: '肯泰罗', 129: '鲤鱼王', 130: '暴鲤龙',
-    131: '拉普拉斯', 132: '百变怪', 133: '伊布', 134: '水伊布', 135: '雷伊布', 136: '火伊布', 137: '多边兽', 138: '菊石兽', 139: '多刺菊石兽', 140: '化石盔',
-    141: '镰刀盔', 142: '化石翼龙', 143: '卡比兽', 144: '急冻鸟', 145: '闪电鸟', 146: '火焰鸟', 147: '迷你龙', 148: '哈克龙', 149: '快龙', 150: '超梦', 151: '梦幻',
-    152: '菊草叶', 153: '月桂叶', 154: '大竺葵', 155: '火球鼠', 156: '火岩鼠', 157: '火暴兽', 158: '小锯鳄', 159: '蓝鳄', 160: '大力鳄', 161: '尾立',
-    162: '大尾立', 163: '咕咕', 164: '猫头夜鹰', 165: '芭瓢虫', 166: '安瓢虫', 167: '圆丝蛛', 168: '阿利多斯', 169: '叉字蝠', 170: '灯笼鱼', 171: '电灯怪',
-    172: '皮丘', 173: '皮宝宝', 174: '宝宝丁', 175: '波克比', 176: '波克基古', 177: '天然雀', 178: '天然鸟', 179: '咩利羊', 180: '茸茸羊', 181: '电龙',
-    182: '美丽花', 183: '玛力露', 184: '玛力露丽', 185: '胡说树', 186: '蚊香蛙皇', 187: '毽子草', 188: '毽子花', 189: '毽子棉', 190: '长尾怪手', 191: '向日种子',
-    192: '向日花怪', 193: '蜻蜻蜓', 194: '乌波', 195: '沼王', 196: '太阳伊布', 197: '月亮伊布', 198: '黑暗鸦', 199: '呆呆王', 200: '梦妖', 201: '未知图腾',
-    202: '果然翁', 203: '麒麟奇', 204: '榛果球', 205: '佛烈托斯', 206: '土龙弟弟', 207: '天蝎', 208: '大钢蛇', 209: '布鲁', 210: '布鲁皇', 211: '千针鱼',
-    212: '巨钳螳螂', 213: '壶壶', 214: '赫拉克罗斯', 215: '狃拉', 216: '熊宝宝', 217: '圈圈熊', 218: '熔岩虫', 219: '熔岩蜗牛', 220: '小山猪', 221: '长毛猪',
-    222: '太阳珊瑚', 223: '铁炮鱼', 224: '章鱼桶', 225: '信使鸟', 226: '巨翅飞鱼', 227: '盔甲鸟', 228: '戴鲁比', 229: '黑鲁加', 230: '刺龙王', 231: '小小象',
-    232: '顿甲', 233: '多边兽Ⅱ', 234: '惊角鹿', 235: '图图犬', 236: '巴尔郎', 237: '柯波朗', 238: '迷唇娃', 239: '电击怪', 240: '小鸭嘴龙', 241: '大奶罐',
-    242: '幸福蛋', 243: '雷公', 244: '炎帝', 245: '水君', 246: '幼基拉斯', 247: '沙基拉斯', 248: '班基拉斯', 249: '洛奇亚', 250: '凤王', 251: '雪拉比'
-});
+const SAVE_KEY = 'pokemon-trails-save-v1';
+const SAVE_VERSION = 4;
+const STARTER_IDS = [1, 4, 7];
+const BLOCKED_TILES = new Set(['T', 'W', 'R']);
+const DIRECTION_VECTORS = {
+    up: [0, -1],
+    down: [0, 1],
+    left: [-1, 0],
+    right: [1, 0]
+};
 
-const typeTranslations = Object.freeze({
-    normal: '普通', fire: '火', water: '水', grass: '草', electric: '电', ice: '冰',
-    fighting: '格斗', poison: '毒', ground: '地面', flying: '飞行', psychic: '超能力',
-    bug: '虫', rock: '岩石', ghost: '幽灵', dragon: '龙', dark: '恶', steel: '钢', fairy: '妖精'
-});
-
-const typeColors = Object.freeze({
-    normal: '#8f987a', fire: '#ed6b43', water: '#4f8edc', grass: '#64a96b', electric: '#e9ba32',
-    ice: '#66b9c2', fighting: '#c04b4b', poison: '#9b62ad', ground: '#c99955', flying: '#8299d4',
-    psychic: '#df5d87', bug: '#8da33d', rock: '#a58f58', ghost: '#71669a', dragon: '#6656c7',
-    dark: '#625b5a', steel: '#82909e', fairy: '#d77f9d'
-});
-
-const statTranslations = Object.freeze({
-    hp: '生命值', attack: '攻击', defense: '防御',
-    'special-attack': '特攻', 'special-defense': '特防', speed: '速度'
-});
-
-const customPokemon = Object.freeze({
-    id: 999,
-    name: 'Xiao Li',
-    chineseName: '小李',
-    image: 'xiaoli.jpg',
-    types: ['normal', 'fighting'],
-    height: 17.5,
-    weight: 700,
-    stats: [
-        { name: 'hp', value: 100 },
-        { name: 'attack', value: 120 },
-        { name: 'defense', value: 80 },
-        { name: 'special-attack', value: 60 },
-        { name: 'special-defense', value: 80 },
-        { name: 'speed', value: 110 }
-    ]
-});
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+const wait = duration => new Promise(resolve => window.setTimeout(resolve, duration));
 
 const imageFallback = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(`
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
-        <circle cx="120" cy="120" r="72" fill="#f2f3f6" stroke="#c9cdd6" stroke-width="7"/>
-        <path d="M48 116h144" stroke="#c9cdd6" stroke-width="9"/>
-        <circle cx="120" cy="120" r="22" fill="#fff" stroke="#c9cdd6" stroke-width="7"/>
-        <path d="M53 92a72 72 0 0 1 134 0" fill="#ea555b"/>
+        <circle cx="120" cy="120" r="72" fill="#eff1f5" stroke="#aeb4c1" stroke-width="7"/>
+        <path d="M49 116h142" stroke="#aeb4c1" stroke-width="9"/>
+        <circle cx="120" cy="120" r="22" fill="#fff" stroke="#aeb4c1" stroke-width="7"/>
+        <path d="M54 91a72 72 0 0 1 132 0" fill="#ef4d54"/>
     </svg>
 `)}`;
 
-const readFavorites = () => {
-    try {
-        const stored = JSON.parse(localStorage.getItem(FAVORITES_KEY) || '[]');
-        return new Set(Array.isArray(stored) ? stored.filter(Number.isFinite) : []);
-    } catch (_) {
-        return new Set();
-    }
+const getSpecies = id => species[id];
+const getMove = id => moves[id];
+const pokemonImage = pokemonOrSpecies => {
+    const targetSpecies = pokemonOrSpecies?.speciesId ? getSpecies(pokemonOrSpecies.speciesId) : pokemonOrSpecies;
+    if (!targetSpecies) return imageFallback;
+    return targetSpecies.customImage
+        || `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${targetSpecies.id}.png`;
 };
 
-const readCache = () => {
-    try {
-        const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-        const isFresh = cached && Date.now() - cached.timestamp < CACHE_MAX_AGE;
-        const isComplete = Array.isArray(cached?.pokemon) && cached.pokemon.length === POKEMON_LIMIT;
-        return isFresh && isComplete ? cached.pokemon : null;
-    } catch (_) {
-        return null;
-    }
+const levelStats = (targetSpecies, level) => ({
+    maxHp: Math.round(targetSpecies.base.hp * 0.48 + level * 4 + 18),
+    attack: Math.round(targetSpecies.base.attack * 0.35 + level * 2 + 6),
+    defense: Math.round(targetSpecies.base.defense * 0.35 + level * 2 + 6),
+    speed: Math.round(targetSpecies.base.speed * 0.35 + level * 2 + 6)
+});
+
+let uidCounter = 0;
+const makePokemon = (speciesId, level = 5) => {
+    const targetSpecies = getSpecies(speciesId);
+    const stats = levelStats(targetSpecies, level);
+    uidCounter += 1;
+    return {
+        uid: `pkm-${Date.now()}-${uidCounter}`,
+        speciesId,
+        level,
+        exp: 0,
+        currentHp: stats.maxHp,
+        maxHp: stats.maxHp,
+        attack: stats.attack,
+        defense: stats.defense,
+        speed: stats.speed,
+        moves: [...targetSpecies.moves]
+    };
 };
 
-const fetchJson = async (url, attempts = 2) => {
-    let lastError;
-
-    for (let attempt = 0; attempt < attempts; attempt += 1) {
-        const controller = new AbortController();
-        const timeout = window.setTimeout(() => controller.abort(), 15000);
-
-        try {
-            const response = await fetch(url, { signal: controller.signal });
-            if (!response.ok) throw new Error(`请求失败（HTTP ${response.status}）`);
-            return await response.json();
-        } catch (error) {
-            lastError = error;
-            if (attempt + 1 < attempts) {
-                await new Promise(resolve => window.setTimeout(resolve, 350 * (attempt + 1)));
-            }
-        } finally {
-            window.clearTimeout(timeout);
-        }
-    }
-
-    throw lastError;
+const hydratePokemon = saved => {
+    const targetSpecies = getSpecies(saved.speciesId);
+    if (!targetSpecies) return null;
+    const stats = levelStats(targetSpecies, saved.level || 5);
+    const savedMaxHp = Number(saved.maxHp) || stats.maxHp;
+    const savedCurrentHp = Number(saved.currentHp);
+    return {
+        uid: saved.uid || `pkm-${Date.now()}-${++uidCounter}`,
+        speciesId: saved.speciesId,
+        level: clamp(Number(saved.level) || 5, 1, 50),
+        exp: Math.max(0, Number(saved.exp) || 0),
+        currentHp: Number.isFinite(savedCurrentHp) ? clamp(savedCurrentHp, 0, savedMaxHp) : savedMaxHp,
+        maxHp: savedMaxHp,
+        attack: Number(saved.attack) || stats.attack,
+        defense: Number(saved.defense) || stats.defense,
+        speed: Number(saved.speed) || stats.speed,
+        moves: Array.isArray(saved.moves) && saved.moves.length ? saved.moves.filter(id => moves[id]) : [...targetSpecies.moves]
+    };
 };
 
-createApp({
+const weightedEncounter = encounters => {
+    const totalWeight = encounters.reduce((sum, encounter) => sum + encounter.weight, 0);
+    let roll = Math.random() * totalWeight;
+    for (const encounter of encounters) {
+        roll -= encounter.weight;
+        if (roll <= 0) return encounter;
+    }
+    return encounters[encounters.length - 1];
+};
+
+const pokemonGameApp = createApp({
     setup() {
-        const pokemonList = ref([customPokemon]);
-        const loading = ref(true);
-        const loadError = ref('');
-        const failedCount = ref(0);
-        const searchQuery = ref('');
-        const selectedType = ref('all');
-        const selectedGeneration = ref('all');
-        const sortBy = ref('id-asc');
-        const showFavoritesOnly = ref(false);
-        const favorites = ref(readFavorites());
-        const selectedPokemon = ref(null);
-        const theme = ref(document.documentElement.dataset.theme || 'light');
-        const showBackToTop = ref(false);
-        const searchInput = ref(null);
-        const dialogPanel = ref(null);
-        let activeLoadId = 0;
-        let lastFocusedElement = null;
+        const screen = ref('loading');
+        const player = ref({ zone: 'world', x: 30, y: 24, direction: 'down', steps: 0 });
+        const party = ref([]);
+        const box = ref([]);
+        const inventory = ref({ balls: 8, potions: 3 });
+        const coins = ref(160);
+        const seenIds = ref(new Set());
+        const caughtIds = ref(new Set());
+        const defeated = ref(0);
+        const activeMenu = ref(null);
+        const battle = ref(null);
+        const wildSpawns = ref([]);
+        const toast = ref('');
+        const zoneBanner = ref(false);
+        const isMoving = ref(false);
+        const saveStatus = ref('自动保存');
+        const gameLog = ref(['欢迎来到青叶镇。先去草丛里走走吧！']);
+        const selectedDexId = ref(null);
+        const confirmReset = ref(false);
+        const mapCanvas = ref(null);
+        const minimapCanvas = ref(null);
+        const battleCanvas = ref(null);
+        const renderingError = ref('');
+        const threeReady = ref(false);
+        const battle3DReady = ref(false);
+        const cameraMode = ref('third');
+        let saveTimer = null;
+        let toastTimer = null;
+        let zoneTimer = null;
+        let safeSteps = 3;
+        let world3D = null;
+        let battle3D = null;
+        let wildSpawnCounter = 0;
+        const heldMovementKeys = new Set();
+        let movementFrame = null;
+        let lastHeldMovementAt = 0;
+        let virtualMovementTimer = null;
 
-        const generations = Object.freeze([
-            { value: 'all', label: '全部世代' },
-            { value: '1', label: '第一世代' },
-            { value: '2', label: '第二世代' },
-            { value: 'custom', label: '特别收录' }
-        ]);
-
-        const pokemonTypes = Object.entries(typeTranslations).map(([name, displayName]) => ({
-            name,
-            displayName,
-            color: typeColors[name]
+        const currentMap = computed(() => maps[player.value.zone] || maps.town);
+        const mapTiles = computed(() => currentMap.value.tiles.flatMap((row, y) => [...row].map((code, x) => ({ code, x, y, key: `${x}-${y}` }))));
+        const mapGridStyle = computed(() => ({
+            gridTemplateColumns: `repeat(${currentMap.value.width}, 1fr)`,
+            gridTemplateRows: `repeat(${currentMap.value.tiles.length}, 1fr)`
         }));
+        const playerGridStyle = computed(() => ({
+            gridColumn: player.value.x + 1,
+            gridRow: player.value.y + 1
+        }));
+        const leadPokemon = computed(() => party.value[0] || null);
+        const leadSpecies = computed(() => leadPokemon.value ? getSpecies(leadPokemon.value.speciesId) : null);
+        const leadHpPercent = computed(() => leadPokemon.value ? hpPercent(leadPokemon.value) : 0);
+        const caughtCount = computed(() => caughtIds.value.size);
+        const ownedCount = computed(() => party.value.length + box.value.length);
+        const aliveCount = computed(() => party.value.filter(pokemon => pokemon.currentHp > 0).length);
+        const lakeUnlocked = computed(() => caughtCount.value >= 3);
+        const starterChoices = computed(() => STARTER_IDS.map(getSpecies));
+        const battlePokemon = computed(() => {
+            if (!battle.value) return null;
+            return party.value.find(pokemon => pokemon.uid === battle.value.playerUid) || null;
+        });
+        const battlePlayerSpecies = computed(() => battlePokemon.value ? getSpecies(battlePokemon.value.speciesId) : null);
+        const battleWildSpecies = computed(() => battle.value ? getSpecies(battle.value.wild.speciesId) : null);
+        const battleMessage = computed(() => battle.value?.logs.at(-1) || '请选择行动。');
+        const dexEntries = computed(() => Object.values(species)
+            .filter(entry => entry.id !== 999)
+            .sort((a, b) => a.id - b.id));
+        const selectedDexSpecies = computed(() => selectedDexId.value ? getSpecies(selectedDexId.value) : null);
+        const questProgress = computed(() => Math.min(5, caughtCount.value));
+        const questComplete = computed(() => caughtCount.value >= 5);
+        const currentTile = computed(() => currentMap.value.tiles[player.value.y]?.[player.value.x] || '.');
+        const nearbyWild = computed(() => wildSpawns.value
+            .filter(spawn => spawn.active)
+            .map(spawn => ({ ...spawn, distance: Math.hypot(spawn.x - player.value.x, spawn.y - player.value.y) }))
+            .filter(spawn => spawn.distance <= (spawn.habitat === 'water' ? 3 : 2.15))
+            .sort((a, b) => a.distance - b.distance)[0] || null);
 
-        const officialCount = computed(() => pokemonList.value.filter(pokemon => pokemon.id <= POKEMON_LIMIT).length);
-        const loadProgress = computed(() => Math.round((officialCount.value / POKEMON_LIMIT) * 100));
+        function hpPercent(pokemon) {
+            return pokemon ? clamp(Math.round((pokemon.currentHp / pokemon.maxHp) * 100), 0, 100) : 0;
+        }
 
-        const statTotal = pokemon => pokemon.stats.reduce((sum, stat) => sum + Number(stat.value || 0), 0);
-        const statValue = (pokemon, name) => pokemon.stats.find(stat => stat.name === name)?.value || 0;
+        function hpClass(pokemon) {
+            const percent = hpPercent(pokemon);
+            return percent <= 20 ? 'critical' : (percent <= 50 ? 'warning' : 'healthy');
+        }
 
-        const matchesGeneration = pokemon => {
-            if (selectedGeneration.value === 'all') return true;
-            if (selectedGeneration.value === 'custom') return pokemon.id > POKEMON_LIMIT;
-            if (selectedGeneration.value === '1') return pokemon.id >= 1 && pokemon.id <= 151;
-            return pokemon.id >= 152 && pokemon.id <= POKEMON_LIMIT;
-        };
+        function expNeeded(pokemon) {
+            return pokemon.level * 25;
+        }
 
-        const filteredPokemon = computed(() => {
-            const rawQuery = searchQuery.value.trim();
-            const normalizedQuery = rawQuery.toLocaleLowerCase().replace(/^#/, '');
-            const isNumberQuery = /^\d+$/.test(normalizedQuery);
+        function expPercent(pokemon) {
+            return clamp(Math.round((pokemon.exp / expNeeded(pokemon)) * 100), 0, 100);
+        }
 
-            const result = pokemonList.value.filter(pokemon => {
-                const matchesSearch = !normalizedQuery || (isNumberQuery
-                    ? String(pokemon.id) === String(Number(normalizedQuery))
-                    : pokemon.name.toLocaleLowerCase().includes(normalizedQuery)
-                        || pokemon.chineseName.includes(rawQuery));
-                const matchesType = selectedType.value === 'all' || pokemon.types.includes(selectedType.value);
-                const matchesFavorite = !showFavoritesOnly.value || favorites.value.has(pokemon.id);
-                return matchesSearch && matchesType && matchesGeneration(pokemon) && matchesFavorite;
-            });
+        function formatId(id) {
+            return String(id).padStart(3, '0');
+        }
 
-            const compareById = (a, b) => a.id - b.id;
-            const comparators = {
-                'id-asc': compareById,
-                'id-desc': (a, b) => b.id - a.id,
-                name: (a, b) => a.chineseName.localeCompare(b.chineseName, 'zh-CN') || compareById(a, b),
-                'total-desc': (a, b) => statTotal(b) - statTotal(a) || compareById(a, b),
-                'attack-desc': (a, b) => statValue(b, 'attack') - statValue(a, 'attack') || compareById(a, b),
-                'speed-desc': (a, b) => statValue(b, 'speed') - statValue(a, 'speed') || compareById(a, b)
+        function tileClass(tile) {
+            const names = {
+                T: 'tile--tree', W: 'tile--water', R: 'tile--rock', G: 'tile--wild-grass',
+                F: 'tile--flower', H: 'tile--center', P: 'tile--portal', S: 'tile--path', '.': 'tile--path'
+            };
+            return ['map-tile', names[tile.code] || 'tile--ground'];
+        }
+
+        function tileLabel(code) {
+            return ({ T: '树林', W: '水面', R: '岩石', G: '高草丛', F: '花丛', H: '宝可梦中心', P: '区域入口' })[code] || '';
+        }
+
+        function showToast(message, duration = 2200) {
+            toast.value = message;
+            window.clearTimeout(toastTimer);
+            toastTimer = window.setTimeout(() => { toast.value = ''; }, duration);
+        }
+
+        function pushLog(message) {
+            gameLog.value = [message, ...gameLog.value].slice(0, 5);
+        }
+
+        function showZoneBanner() {
+            zoneBanner.value = true;
+            window.clearTimeout(zoneTimer);
+            zoneTimer = window.setTimeout(() => { zoneBanner.value = false; }, 1600);
+        }
+
+        function initWorld3D() {
+            if (!mapCanvas.value) return;
+            try {
+                world3D?.destroy();
+                if (!window.PokemonWorld3D) throw new Error('Three.js 未能载入');
+                world3D = new window.PokemonWorld3D(mapCanvas.value);
+                window.__POKEMON_WORLD_3D__ = world3D;
+                world3D.loadMap(currentMap.value, player.value);
+                world3D.setWildSpawns(wildSpawns.value, speciesId => pokemonImage(getSpecies(speciesId)));
+                drawMinimap();
+                threeReady.value = true;
+                renderingError.value = '';
+                cameraMode.value = 'third';
+            } catch (error) {
+                console.error('3D 地图初始化失败:', error);
+                renderingError.value = '当前浏览器无法启动 WebGL 3D 场景。';
+                threeReady.value = false;
+            }
+        }
+
+        function initBattle3D() {
+            if (!battleCanvas.value || !battle.value || !battlePlayerSpecies.value || !battleWildSpecies.value) return;
+            try {
+                battle3D?.destroy();
+                battle3DReady.value = false;
+                if (!window.PokemonBattle3D) return;
+                battle3D = new window.PokemonBattle3D(battleCanvas.value, {
+                    theme: currentMap.value.theme,
+                    playerImage: pokemonImage(battlePlayerSpecies.value),
+                    wildImage: pokemonImage(battleWildSpecies.value),
+                    onReady: () => { battle3DReady.value = true; }
+                });
+                window.__POKEMON_BATTLE_3D__ = battle3D;
+            } catch (error) {
+                console.warn('3D 战斗场景初始化失败，使用 2D 回退:', error);
+                battle3DReady.value = false;
+            }
+        }
+
+        function cycleCamera() {
+            if (!world3D) return;
+            cameraMode.value = world3D.cycleCamera();
+            const labels = { first: '第一人称', third: '第三人称', overview: '全景' };
+            showToast(`相机切换为${labels[cameraMode.value]}视角。`, 1400);
+        }
+
+        function resetCamera() {
+            world3D?.resetCamera();
+            showToast('相机视角已复位。', 1100);
+        }
+
+        function scheduleSave() {
+            saveStatus.value = '保存中…';
+            window.clearTimeout(saveTimer);
+            saveTimer = window.setTimeout(saveGame, 280);
+        }
+
+        function saveGame() {
+            if (!party.value.length) return;
+            const payload = {
+                version: SAVE_VERSION,
+                savedAt: Date.now(),
+                player: player.value,
+                party: party.value,
+                box: box.value,
+                inventory: inventory.value,
+                coins: coins.value,
+                seenIds: [...seenIds.value],
+                caughtIds: [...caughtIds.value],
+                defeated: defeated.value,
+                gameLog: gameLog.value
             };
 
-            return result.sort(comparators[sortBy.value] || compareById);
-        });
-
-        const hasActiveFilters = computed(() => Boolean(
-            searchQuery.value
-            || selectedType.value !== 'all'
-            || selectedGeneration.value !== 'all'
-            || showFavoritesOnly.value
-            || sortBy.value !== 'id-asc'
-        ));
-
-        const toPokemon = details => ({
-            id: details.id,
-            name: details.name,
-            chineseName: chineseNames[details.id] || details.name,
-            image: details.sprites?.other?.['official-artwork']?.front_default || details.sprites?.front_default || imageFallback,
-            types: details.types.map(item => item.type.name),
-            height: details.height,
-            weight: details.weight,
-            stats: details.stats.map(item => ({ name: item.stat.name, value: item.base_stat }))
-        });
-
-        const fetchPokemon = async (forceRefresh = false) => {
-            const loadId = ++activeLoadId;
-            loading.value = true;
-            loadError.value = '';
-            failedCount.value = 0;
-
             try {
-                if (!forceRefresh) {
-                    const cachedPokemon = readCache();
-                    if (cachedPokemon) {
-                        pokemonList.value = [customPokemon, ...cachedPokemon];
-                        return;
-                    }
-                }
+                localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+                saveStatus.value = '已保存';
+            } catch (error) {
+                saveStatus.value = '保存失败';
+                console.warn('存档失败:', error);
+            }
+        }
 
-                pokemonList.value = [customPokemon];
-                const listData = await fetchJson(`https://pokeapi.co/api/v2/pokemon?limit=${POKEMON_LIMIT}`);
-                if (loadId !== activeLoadId) return;
-
-                let cursor = 0;
-                const loadedPokemon = [];
-                const workers = Array.from({ length: 10 }, async () => {
-                    while (cursor < listData.results.length) {
-                        const itemIndex = cursor;
-                        cursor += 1;
-                        const item = listData.results[itemIndex];
-
-                        try {
-                            const details = await fetchJson(item.url);
-                            if (loadId !== activeLoadId) return;
-                            const pokemon = toPokemon(details);
-                            loadedPokemon.push(pokemon);
-                            pokemonList.value = [...pokemonList.value, pokemon];
-                        } catch (error) {
-                            if (loadId === activeLoadId) failedCount.value += 1;
-                            console.warn(`无法载入 ${item.name}:`, error);
+        function initializeWildSpawns() {
+            const occupied = new Set();
+            const nextSpawns = [];
+            const areas = currentMap.value.spawnAreas || [];
+            areas.forEach(area => {
+                for (let index = 0; index < area.count; index += 1) {
+                    const encounter = weightedEncounter(area.encounters);
+                    const targetSpecies = getSpecies(encounter.id);
+                    const habitat = targetSpecies.types.includes('water')
+                        ? 'water'
+                        : targetSpecies.types.includes('flying') ? 'air' : 'land';
+                    let x = area.bounds[0];
+                    let y = area.bounds[1];
+                    let found = false;
+                    for (let attempt = 0; attempt < 120; attempt += 1) {
+                        x = randomInt(area.bounds[0], area.bounds[2]);
+                        y = randomInt(area.bounds[1], area.bounds[3]);
+                        const code = currentMap.value.tiles[y]?.[x];
+                        const farFromStart = Math.hypot(x - player.value.x, y - player.value.y) > 3.2;
+                        const matchesHabitat = habitat === 'water'
+                            ? code === 'W' && hasReachableShore(x, y)
+                            : code === 'G' || code === 'F';
+                        if (matchesHabitat && farFromStart && !occupied.has(`${x},${y}`)) {
+                            found = true;
+                            break;
                         }
                     }
-                });
-
-                await Promise.all(workers);
-                if (loadId !== activeLoadId) return;
-
-                loadedPokemon.sort((a, b) => a.id - b.id);
-                if (loadedPokemon.length === POKEMON_LIMIT) {
-                    try {
-                        localStorage.setItem(CACHE_KEY, JSON.stringify({ timestamp: Date.now(), pokemon: loadedPokemon }));
-                    } catch (error) {
-                        console.warn('图鉴缓存写入失败:', error);
-                    }
-                } else {
-                    loadError.value = `有 ${failedCount.value} 只宝可梦的资料加载失败，可点击重新加载继续尝试。`;
+                    if (!found) continue;
+                    occupied.add(`${x},${y}`);
+                    const pokemon = makePokemon(encounter.id, randomInt(encounter.levels[0], encounter.levels[1]));
+                    wildSpawnCounter += 1;
+                    nextSpawns.push({
+                        id: `wild-${Date.now()}-${wildSpawnCounter}`,
+                        areaId: area.id,
+                        areaName: area.name,
+                        speciesId: encounter.id,
+                        level: pokemon.level,
+                        x,
+                        y,
+                        habitat,
+                        pokemon,
+                        active: true,
+                        respawnAt: null
+                    });
                 }
-            } catch (error) {
-                if (loadId === activeLoadId) {
-                    const reason = error?.name === 'AbortError' ? '连接超时' : (error?.message || '未知错误');
-                    loadError.value = `无法连接 PokéAPI：${reason}。请检查网络后重试。`;
+            });
+            wildSpawns.value = nextSpawns;
+            world3D?.setWildSpawns(nextSpawns, speciesId => pokemonImage(getSpecies(speciesId)));
+            nextTick(drawMinimap);
+        }
+
+        function hasReachableShore(waterX, waterY) {
+            for (let offsetY = -2; offsetY <= 2; offsetY += 1) {
+                for (let offsetX = -2; offsetX <= 2; offsetX += 1) {
+                    const code = currentMap.value.tiles[waterY + offsetY]?.[waterX + offsetX];
+                    if (code && !BLOCKED_TILES.has(code)) return true;
                 }
-                console.error('图鉴载入失败:', error);
-            } finally {
-                if (loadId === activeLoadId) loading.value = false;
             }
-        };
+            return false;
+        }
 
-        const refreshData = () => {
+        function refreshWildSpawns() {
+            let changed = false;
+            wildSpawns.value.forEach(spawn => {
+                if (!spawn.active && spawn.respawnAt && player.value.steps >= spawn.respawnAt) {
+                    const nextPokemon = makePokemon(spawn.speciesId, spawn.level);
+                    spawn.pokemon = nextPokemon;
+                    spawn.active = true;
+                    spawn.respawnAt = null;
+                    changed = true;
+                }
+            });
+            if (changed) {
+                wildSpawns.value = [...wildSpawns.value];
+                world3D?.setWildSpawns(wildSpawns.value, speciesId => pokemonImage(getSpecies(speciesId)));
+                drawMinimap();
+            }
+        }
+
+        function drawMinimap() {
+            const canvas = minimapCanvas.value;
+            if (!canvas || !currentMap.value) return;
+            const width = 240;
+            const height = 176;
+            canvas.width = width;
+            canvas.height = height;
+            const context = canvas.getContext('2d');
+            const tileWidth = width / currentMap.value.width;
+            const tileHeight = height / currentMap.value.tiles.length;
+            const colors = { T: '#285e3b', W: '#4697be', R: '#7e837d', F: '#83b966', G: '#73ad61', '.': '#d6c48f', S: '#d6c48f', H: '#e44b51', P: '#e7bd65' };
+            context.fillStyle = '#73ad61';
+            context.fillRect(0, 0, width, height);
+            currentMap.value.tiles.forEach((row, y) => [...row].forEach((code, x) => {
+                context.fillStyle = colors[code] || colors.G;
+                context.fillRect(x * tileWidth, y * tileHeight, Math.ceil(tileWidth + 0.4), Math.ceil(tileHeight + 0.4));
+            }));
+            wildSpawns.value.filter(spawn => spawn.active).forEach(spawn => {
+                context.beginPath();
+                context.fillStyle = spawn.habitat === 'water' ? '#8ee8ff' : spawn.habitat === 'air' ? '#f8e46f' : '#ff817d';
+                context.arc((spawn.x + 0.5) * tileWidth, (spawn.y + 0.5) * tileHeight, 2.2, 0, Math.PI * 2);
+                context.fill();
+            });
+            const px = (player.value.x + 0.5) * tileWidth;
+            const py = (player.value.y + 0.5) * tileHeight;
+            context.beginPath();
+            context.fillStyle = '#ffffff';
+            context.strokeStyle = '#17241b';
+            context.lineWidth = 2;
+            context.arc(px, py, 4.5, 0, Math.PI * 2);
+            context.fill();
+            context.stroke();
+        }
+
+        function loadGame() {
             try {
-                localStorage.removeItem(CACHE_KEY);
-            } catch (_) {}
-            fetchPokemon(true);
-        };
+                const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+                if (!saved || saved.version !== SAVE_VERSION || !Array.isArray(saved.party) || !saved.party.length) {
+                    screen.value = 'starter';
+                    return;
+                }
 
-        const isFavorite = id => favorites.value.has(id);
+                const hydratedParty = saved.party.map(hydratePokemon).filter(Boolean).slice(0, 6);
+                if (!hydratedParty.length) {
+                    screen.value = 'starter';
+                    return;
+                }
 
-        const toggleFavorite = id => {
-            const updated = new Set(favorites.value);
-            if (updated.has(id)) updated.delete(id);
-            else updated.add(id);
-            favorites.value = updated;
+                party.value = hydratedParty;
+                box.value = Array.isArray(saved.box) ? saved.box.map(hydratePokemon).filter(Boolean) : [];
+                inventory.value = {
+                    balls: Math.max(0, Number(saved.inventory?.balls) || 0),
+                    potions: Math.max(0, Number(saved.inventory?.potions) || 0)
+                };
+                coins.value = Math.max(0, Number(saved.coins) || 0);
+                seenIds.value = new Set(Array.isArray(saved.seenIds) ? saved.seenIds.filter(id => species[id]) : []);
+                caughtIds.value = new Set(Array.isArray(saved.caughtIds) ? saved.caughtIds.filter(id => species[id]) : []);
+                defeated.value = Math.max(0, Number(saved.defeated) || 0);
+                gameLog.value = Array.isArray(saved.gameLog) && saved.gameLog.length ? saved.gameLog.slice(0, 5) : gameLog.value;
 
-            try {
-                localStorage.setItem(FAVORITES_KEY, JSON.stringify([...updated]));
+                const savedZone = maps[saved.player?.zone] ? saved.player.zone : 'world';
+                player.value = {
+                    zone: savedZone,
+                    x: clamp(Number(saved.player?.x) || 30, 1, maps[savedZone].width - 2),
+                    y: clamp(Number(saved.player?.y) || 24, 1, maps[savedZone].tiles.length - 2),
+                    direction: DIRECTION_VECTORS[saved.player?.direction] ? saved.player.direction : 'down',
+                    steps: Math.max(0, Number(saved.player?.steps) || 0)
+                };
+                initializeWildSpawns();
+                screen.value = 'world';
+                showZoneBanner();
+                nextTick(initWorld3D);
             } catch (error) {
-                console.warn('收藏记录保存失败:', error);
+                console.warn('存档读取失败:', error);
+                screen.value = 'starter';
             }
-        };
+        }
 
-        const resetFilters = () => {
-            searchQuery.value = '';
-            selectedType.value = 'all';
-            selectedGeneration.value = 'all';
-            sortBy.value = 'id-asc';
-            showFavoritesOnly.value = false;
-        };
+        function chooseStarter(speciesId) {
+            const starter = makePokemon(speciesId, 5);
+            party.value = [starter];
+            box.value = [];
+            inventory.value = { balls: 8, potions: 3 };
+            coins.value = 160;
+            seenIds.value = new Set([speciesId]);
+            caughtIds.value = new Set([speciesId]);
+            defeated.value = 0;
+            player.value = { zone: 'world', x: 30, y: 24, direction: 'down', steps: 0 };
+            initializeWildSpawns();
+            gameLog.value = [`${getSpecies(speciesId).name} 成为了你的第一个伙伴！`, '在高草丛里移动会遇到野生宝可梦。'];
+            screen.value = 'world';
+            safeSteps = 4;
+            saveGame();
+            nextTick(() => {
+                showZoneBanner();
+                initWorld3D();
+            });
+        }
 
-        const showDetail = async pokemon => {
-            lastFocusedElement = document.activeElement;
-            selectedPokemon.value = pokemon;
-            document.body.style.overflow = 'hidden';
-            await nextTick();
-            dialogPanel.value?.focus();
-        };
-
-        const closeDetail = async () => {
-            selectedPokemon.value = null;
-            document.body.style.overflow = '';
-            await nextTick();
-            lastFocusedElement?.focus?.();
-        };
-
-        const navigateDetail = direction => {
-            if (!selectedPokemon.value || filteredPokemon.value.length < 2) return;
-            const currentIndex = filteredPokemon.value.findIndex(pokemon => pokemon.id === selectedPokemon.value.id);
-            const safeIndex = currentIndex < 0 ? 0 : currentIndex;
-            const nextIndex = (safeIndex + direction + filteredPokemon.value.length) % filteredPokemon.value.length;
-            selectedPokemon.value = filteredPokemon.value[nextIndex];
-        };
-
-        const showRandomPokemon = () => {
-            const candidates = filteredPokemon.value.length ? filteredPokemon.value : pokemonList.value;
-            if (!candidates.length) return;
-            showDetail(candidates[Math.floor(Math.random() * candidates.length)]);
-        };
-
-        const focusSearch = () => {
-            searchInput.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            window.setTimeout(() => searchInput.value?.focus(), 350);
-        };
-
-        const toggleTheme = () => {
-            theme.value = theme.value === 'dark' ? 'light' : 'dark';
-            document.documentElement.dataset.theme = theme.value;
-            try {
-                localStorage.setItem(THEME_KEY, theme.value);
-            } catch (_) {}
-        };
-
-        const handleKeydown = event => {
-            const target = event.target;
-            const isEditing = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
-
-            if ((event.ctrlKey || event.metaKey) && event.key.toLocaleLowerCase() === 'k') {
-                event.preventDefault();
-                focusSearch();
+        async function movePlayer(dx, dy, direction) {
+            if (screen.value !== 'world' || battle.value || activeMenu.value || isMoving.value) return;
+            player.value.direction = direction;
+            world3D?.movePlayer(player.value);
+            const nextX = player.value.x + dx;
+            const nextY = player.value.y + dy;
+            const tile = currentMap.value.tiles[nextY]?.[nextX];
+            if (!tile || BLOCKED_TILES.has(tile)) {
+                showToast(tile === 'W' ? '水面太深了，现在还不能过去。' : '这里没有路。', 1100);
                 return;
             }
 
-            if (event.key === '/' && !isEditing && !selectedPokemon.value) {
-                event.preventDefault();
-                focusSearch();
+            isMoving.value = true;
+            player.value.x = nextX;
+            player.value.y = nextY;
+            player.value.steps += 1;
+            refreshWildSpawns();
+            drawMinimap();
+            world3D?.movePlayer(player.value);
+            await nextTick();
+            window.setTimeout(() => { isMoving.value = false; }, 105);
+            await handleTile(tile, nextX, nextY);
+            scheduleSave();
+        }
+
+        function moveRelative(forwardAmount, strafeAmount) {
+            if (world3D) {
+                const movement = world3D.getRelativeMove(forwardAmount, strafeAmount);
+                movePlayer(movement.dx, movement.dy, movement.direction);
+                return;
+            }
+            const [facingX, facingY] = DIRECTION_VECTORS[player.value.direction];
+            const rightX = -facingY;
+            const rightY = facingX;
+            const dx = facingX * forwardAmount + rightX * strafeAmount;
+            const dy = facingY * forwardAmount + rightY * strafeAmount;
+            const direction = dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down';
+            movePlayer(dx, dy, direction);
+        }
+
+        async function handleTile(tile, x, y) {
+            if (tile === 'H') {
+                healParty();
                 return;
             }
 
-            if (!selectedPokemon.value) return;
-            if (event.key === 'Escape') closeDetail();
-            if (event.key === 'ArrowLeft') navigateDetail(-1);
-            if (event.key === 'ArrowRight') navigateDetail(1);
+            if (tile === 'P') {
+                const portal = currentMap.value.portals[`${x},${y}`];
+                if (!portal) return;
+                if (portal.requiresCaught && caughtCount.value < portal.requiresCaught) {
+                    showToast(`入口被巡护员拦住了：至少收服 ${portal.requiresCaught} 种宝可梦才能通过。`, 3200);
+                    pushLog(`月见湖畔将在收服 ${portal.requiresCaught} 种宝可梦后开放。`);
+                    return;
+                }
+
+                await wait(180);
+                player.value.zone = portal.zone;
+                player.value.x = portal.x;
+                player.value.y = portal.y;
+                safeSteps = 2;
+                world3D?.loadMap(currentMap.value, player.value);
+                cameraMode.value = world3D?.cameraMode || cameraMode.value;
+                showZoneBanner();
+                pushLog(`来到了${maps[portal.zone].name}。`);
+                return;
+            }
+
+        }
+
+        function interact() {
+            if (battle.value || activeMenu.value || screen.value !== 'world') return;
+            if (nearbyWild.value) {
+                startWildEncounter(nearbyWild.value);
+                return;
+            }
+            if (currentTile.value === 'H') {
+                healParty();
+                return;
+            }
+
+            const [dx, dy] = DIRECTION_VECTORS[player.value.direction];
+            const facingTile = currentMap.value.tiles[player.value.y + dy]?.[player.value.x + dx];
+            if (facingTile === 'H') {
+                healParty();
+            } else if (facingTile === 'P') {
+                showToast('走进光门即可前往下一个区域。');
+            } else if (facingTile === 'W') {
+                showToast('湖水中似乎有宝可梦的影子。');
+            } else if (facingTile === 'T') {
+                showToast('树叶沙沙作响。');
+            } else {
+                showToast('附近很安静。');
+            }
+        }
+
+        function healParty() {
+            let healed = false;
+            party.value.forEach(pokemon => {
+                if (pokemon.currentHp < pokemon.maxHp) healed = true;
+                pokemon.currentHp = pokemon.maxHp;
+            });
+            if (inventory.value.balls < 3) inventory.value.balls = 3;
+            showToast(healed ? '伙伴们恢复了全部体力！' : '伙伴们现在精神十足。');
+            pushLog('在宝可梦中心休息了一会儿。');
+            scheduleSave();
+        }
+
+        function startWildEncounter(spawn = nearbyWild.value) {
+            if (battle.value || !leadPokemon.value || !spawn?.active) return;
+            const wild = spawn.pokemon;
+            const firstReady = party.value.find(pokemon => pokemon.currentHp > 0);
+            if (!firstReady) {
+                rescuePlayer();
+                return;
+            }
+
+            seenIds.value = new Set([...seenIds.value, wild.speciesId]);
+            battle.value = {
+                wild,
+                spawnId: spawn.id,
+                playerUid: firstReady.uid,
+                phase: 'intro',
+                logs: [`野生的${getSpecies(wild.speciesId).name}出现了！`],
+                playerEffect: '',
+                wildEffect: '',
+                captureState: '',
+                captureDestination: '',
+                rewardCoins: 0,
+                rewardExp: 0,
+                levelUps: []
+            };
+            pushLog(`在${spawn.areaName}挑战了${getSpecies(wild.speciesId).name}。`);
+            scheduleSave();
+            nextTick(initBattle3D);
+            window.setTimeout(() => {
+                if (battle.value?.phase === 'intro') battle.value.phase = 'choice';
+            }, 750);
+        }
+
+        function addBattleLog(message) {
+            if (!battle.value) return;
+            battle.value.logs = [...battle.value.logs, message].slice(-4);
+        }
+
+        function effectiveness(moveType, targetTypes) {
+            return targetTypes.reduce((value, targetType) => value * (typeChart[moveType]?.[targetType] ?? 1), 1);
+        }
+
+        function calculateDamage(attacker, defender, move) {
+            const attackerSpecies = getSpecies(attacker.speciesId);
+            const defenderSpecies = getSpecies(defender.speciesId);
+            const typeEffect = effectiveness(move.type, defenderSpecies.types);
+            const stab = attackerSpecies.types.includes(move.type) ? 1.2 : 1;
+            const baseDamage = (((2 * attacker.level / 5 + 2) * move.power * attacker.attack / Math.max(1, defender.defense)) / 50) + 2;
+            const damage = Math.max(typeEffect === 0 ? 0 : 1, Math.round(baseDamage * typeEffect * stab * (0.86 + Math.random() * 0.14)));
+            return { damage, typeEffect };
+        }
+
+        async function runAttack(attacker, defender, moveId, isPlayer) {
+            if (!battle.value || attacker.currentHp <= 0) return;
+            const move = getMove(moveId);
+            const attackerName = getSpecies(attacker.speciesId).name;
+            addBattleLog(`${attackerName}使用了${move.name}！`);
+            battle3D?.playAttack(isPlayer, move.type);
+            if (isPlayer) battle.value.wildEffect = 'hit';
+            else battle.value.playerEffect = 'hit';
+            await wait(280);
+
+            if (Math.random() > move.accuracy) {
+                addBattleLog('但是没有命中！');
+            } else {
+                const result = calculateDamage(attacker, defender, move);
+                defender.currentHp = Math.max(0, defender.currentHp - result.damage);
+                battle3D?.showDamage(isPlayer, result.damage, result.typeEffect);
+                if (result.typeEffect === 0) addBattleLog('完全没有效果…');
+                else if (result.typeEffect > 1) addBattleLog('效果拔群！');
+                else if (result.typeEffect < 1) addBattleLog('效果不太理想。');
+            }
+
+            await wait(300);
+            if (!battle.value) return;
+            battle.value.playerEffect = '';
+            battle.value.wildEffect = '';
+        }
+
+        async function useMove(moveId) {
+            if (!battle.value || battle.value.phase !== 'choice' || !battlePokemon.value) return;
+            const currentBattle = battle.value;
+            currentBattle.phase = 'busy';
+            const playerMove = getMove(moveId);
+            const enemyMoveId = currentBattle.wild.moves[randomInt(0, currentBattle.wild.moves.length - 1)];
+            const enemyMove = getMove(enemyMoveId);
+            const playerFirst = (playerMove.priority || 0) > (enemyMove.priority || 0)
+                || ((playerMove.priority || 0) === (enemyMove.priority || 0) && battlePokemon.value.speed >= currentBattle.wild.speed);
+
+            const actions = playerFirst
+                ? [{ player: true, moveId }, { player: false, moveId: enemyMoveId }]
+                : [{ player: false, moveId: enemyMoveId }, { player: true, moveId }];
+
+            for (const action of actions) {
+                if (!battle.value || battle.value !== currentBattle) return;
+                const playerActive = battlePokemon.value;
+                if (!playerActive || currentBattle.wild.currentHp <= 0) break;
+                if (action.player && playerActive.currentHp <= 0) continue;
+                if (!action.player && currentBattle.wild.currentHp <= 0) continue;
+                await runAttack(
+                    action.player ? playerActive : currentBattle.wild,
+                    action.player ? currentBattle.wild : playerActive,
+                    action.moveId,
+                    action.player
+                );
+
+                if (currentBattle.wild.currentHp <= 0) {
+                    await resolveVictory();
+                    return;
+                }
+                if (battlePokemon.value?.currentHp <= 0) {
+                    const canContinue = await handlePlayerFaint();
+                    if (!canContinue) return;
+                }
+            }
+
+            if (battle.value === currentBattle) currentBattle.phase = 'choice';
+            scheduleSave();
+        }
+
+        async function enemyTurn() {
+            if (!battle.value) return;
+            const currentBattle = battle.value;
+            const active = battlePokemon.value;
+            if (!active) return;
+            const enemyMoveId = currentBattle.wild.moves[randomInt(0, currentBattle.wild.moves.length - 1)];
+            await runAttack(currentBattle.wild, active, enemyMoveId, false);
+            if (!battle.value || battle.value !== currentBattle) return;
+            if (active.currentHp <= 0) {
+                const canContinue = await handlePlayerFaint();
+                if (!canContinue) return;
+            }
+            currentBattle.phase = 'choice';
+            scheduleSave();
+        }
+
+        async function handlePlayerFaint() {
+            if (!battle.value || !battlePokemon.value) return false;
+            addBattleLog(`${battlePlayerSpecies.value.name}倒下了！`);
+            await wait(500);
+            const nextPokemon = party.value.find(pokemon => pokemon.currentHp > 0 && pokemon.uid !== battle.value.playerUid);
+            if (nextPokemon) {
+                battle.value.playerUid = nextPokemon.uid;
+                battle3D?.setPlayerImage(pokemonImage(getSpecies(nextPokemon.speciesId)));
+                addBattleLog(`就决定是你了，${getSpecies(nextPokemon.speciesId).name}！`);
+                await wait(450);
+                return true;
+            }
+
+            const loss = Math.min(coins.value, 30);
+            coins.value -= loss;
+            battle.value.phase = 'lost';
+            battle.value.rewardCoins = -loss;
+            addBattleLog(`伙伴们都倒下了…损失了 ${loss} 枚金币。`);
+            return false;
+        }
+
+        function addExperience(pokemon, amount) {
+            pokemon.exp += amount;
+            const leveled = [];
+            while (pokemon.level < 50 && pokemon.exp >= expNeeded(pokemon)) {
+                pokemon.exp -= expNeeded(pokemon);
+                const oldMaxHp = pokemon.maxHp;
+                pokemon.level += 1;
+                const stats = levelStats(getSpecies(pokemon.speciesId), pokemon.level);
+                pokemon.maxHp = stats.maxHp;
+                pokemon.currentHp += stats.maxHp - oldMaxHp;
+                pokemon.attack = stats.attack;
+                pokemon.defense = stats.defense;
+                pokemon.speed = stats.speed;
+                leveled.push(pokemon.level);
+            }
+            return leveled;
+        }
+
+        async function resolveVictory() {
+            if (!battle.value || !battlePokemon.value) return;
+            const currentBattle = battle.value;
+            const exp = currentBattle.wild.level * 18;
+            const reward = currentBattle.wild.level * 4 + 12;
+            const levels = addExperience(battlePokemon.value, exp);
+            coins.value += reward;
+            defeated.value += 1;
+            currentBattle.rewardCoins = reward;
+            currentBattle.rewardExp = exp;
+            currentBattle.levelUps = levels;
+            currentBattle.phase = 'victory';
+            addBattleLog(`赢得了战斗！获得 ${exp} 经验和 ${reward} 金币。`);
+            if (levels.length) addBattleLog(`${battlePlayerSpecies.value.name}升到了 Lv.${levels.at(-1)}！`);
+            pushLog(`战胜了${battleWildSpecies.value.name}。`);
+            scheduleSave();
+        }
+
+        async function throwBall() {
+            if (!battle.value || battle.value.phase !== 'choice') return;
+            if (inventory.value.balls <= 0) {
+                addBattleLog('精灵球已经用完了！');
+                return;
+            }
+
+            const currentBattle = battle.value;
+            currentBattle.phase = 'busy';
+            inventory.value.balls -= 1;
+            currentBattle.captureState = 'throw';
+            battle3D?.setWildVisible(false);
+            addBattleLog('你投出了一枚精灵球！');
+            await wait(420);
+            const missingHp = 1 - currentBattle.wild.currentHp / currentBattle.wild.maxHp;
+            const levelPenalty = Math.max(0, currentBattle.wild.level - (battlePokemon.value?.level || 1)) * 0.012;
+            const chance = clamp(battleWildSpecies.value.catchRate + missingHp * 0.58 - levelPenalty, 0.04, 0.92);
+            const success = Math.random() < chance;
+            const shakes = success ? 3 : randomInt(1, 3);
+
+            for (let shake = 1; shake <= shakes; shake += 1) {
+                if (!battle.value || battle.value !== currentBattle) return;
+                currentBattle.captureState = `shake-${shake}`;
+                await wait(420);
+            }
+
+            if (success) {
+                captureWildPokemon();
+                return;
+            }
+
+            currentBattle.captureState = 'break';
+            battle3D?.setWildVisible(true);
+            addBattleLog(`${battleWildSpecies.value.name}挣脱了精灵球！`);
+            await wait(420);
+            currentBattle.captureState = '';
+            await enemyTurn();
+        }
+
+        function captureWildPokemon() {
+            if (!battle.value) return;
+            const captured = {
+                ...battle.value.wild,
+                uid: `pkm-${Date.now()}-${++uidCounter}`,
+                currentHp: Math.max(1, battle.value.wild.currentHp)
+            };
+            const destination = party.value.length < 6 ? '队伍' : '收纳盒';
+            if (party.value.length < 6) party.value.push(captured);
+            else box.value.push(captured);
+            caughtIds.value = new Set([...caughtIds.value, captured.speciesId]);
+            battle.value.captureDestination = destination;
+            const bonus = 20 + captured.level * 2;
+            coins.value += bonus;
+            addExperience(battlePokemon.value, captured.level * 8);
+            battle.value.phase = 'caught';
+            battle.value.captureState = 'caught';
+            battle.value.rewardCoins = bonus;
+            addBattleLog(`太棒了！收服了${battleWildSpecies.value.name}，已加入${destination}。`);
+            pushLog(`成功收服了${battleWildSpecies.value.name}！`);
+            scheduleSave();
+        }
+
+        async function useBattlePotion() {
+            if (!battle.value || battle.value.phase !== 'choice' || !battlePokemon.value) return;
+            if (inventory.value.potions <= 0) {
+                addBattleLog('伤药已经用完了！');
+                return;
+            }
+            if (battlePokemon.value.currentHp >= battlePokemon.value.maxHp) {
+                addBattleLog(`${battlePlayerSpecies.value.name}的体力已经是满的。`);
+                return;
+            }
+
+            battle.value.phase = 'busy';
+            inventory.value.potions -= 1;
+            const healed = Math.min(28, battlePokemon.value.maxHp - battlePokemon.value.currentHp);
+            battlePokemon.value.currentHp += healed;
+            battle.value.playerEffect = 'heal';
+            battle3D?.healPlayer();
+            addBattleLog(`使用伤药，恢复了 ${healed} 点体力！`);
+            await wait(500);
+            if (!battle.value) return;
+            battle.value.playerEffect = '';
+            await enemyTurn();
+        }
+
+        async function attemptFlee() {
+            if (!battle.value || battle.value.phase !== 'choice' || !battlePokemon.value) return;
+            battle.value.phase = 'busy';
+            const chance = clamp(0.55 + (battlePokemon.value.speed - battle.value.wild.speed) / 180, 0.25, 0.95);
+            if (Math.random() < chance) {
+                battle.value.phase = 'fled';
+                battle3D?.fleePlayer();
+                addBattleLog('成功逃走了！');
+                return;
+            }
+            addBattleLog('没能逃走！');
+            await wait(350);
+            await enemyTurn();
+        }
+
+        function finishBattle() {
+            if (!battle.value) return;
+            const wasLost = battle.value.phase === 'lost';
+            const removeWild = battle.value.phase === 'victory' || battle.value.phase === 'caught';
+            const finishedSpawn = wildSpawns.value.find(spawn => spawn.id === battle.value.spawnId);
+            if (finishedSpawn && removeWild) {
+                finishedSpawn.active = false;
+                finishedSpawn.respawnAt = player.value.steps + 45;
+                wildSpawns.value = [...wildSpawns.value];
+                drawMinimap();
+            }
+            if (removeWild && finishedSpawn) world3D?.removeWildSpawn(finishedSpawn.id);
+            battle3D?.destroy();
+            battle3D = null;
+            window.__POKEMON_BATTLE_3D__ = null;
+            battle3DReady.value = false;
+            battle.value = null;
+            safeSteps = 4;
+            if (wasLost) rescuePlayer();
+            scheduleSave();
+        }
+
+        function rescuePlayer() {
+            party.value.forEach(pokemon => { pokemon.currentHp = pokemon.maxHp; });
+            player.value.zone = 'world';
+            player.value.x = 30;
+            player.value.y = 20;
+            player.value.direction = 'down';
+            world3D?.loadMap(currentMap.value, player.value);
+            world3D?.setWildSpawns(wildSpawns.value, speciesId => pokemonImage(getSpecies(speciesId)));
+            drawMinimap();
+            cameraMode.value = world3D?.cameraMode || cameraMode.value;
+            showToast('中心的护士救助了你的伙伴。', 2800);
+            pushLog('被送回了青叶镇的宝可梦中心。');
+            showZoneBanner();
+            scheduleSave();
+        }
+
+        function openMenu(menuName) {
+            if (battle.value || screen.value !== 'world') return;
+            activeMenu.value = menuName;
+            if (menuName === 'dex' && !selectedDexId.value) {
+                selectedDexId.value = [...seenIds.value][0] || null;
+            }
+        }
+
+        function closeMenu() {
+            activeMenu.value = null;
+            confirmReset.value = false;
+        }
+
+        function setLead(uid) {
+            const index = party.value.findIndex(pokemon => pokemon.uid === uid);
+            if (index <= 0) return;
+            const nextParty = [...party.value];
+            const [selected] = nextParty.splice(index, 1);
+            nextParty.unshift(selected);
+            party.value = nextParty;
+            showToast(`${getSpecies(selected.speciesId).name}成为了领队。`);
+            scheduleSave();
+        }
+
+        function sendToBox(uid) {
+            if (party.value.length <= 1) {
+                showToast('队伍中至少要保留一只宝可梦。');
+                return;
+            }
+            const index = party.value.findIndex(pokemon => pokemon.uid === uid);
+            if (index < 0) return;
+            const nextParty = [...party.value];
+            const [selected] = nextParty.splice(index, 1);
+            party.value = nextParty;
+            box.value.push(selected);
+            showToast(`${getSpecies(selected.speciesId).name}已送入收纳盒。`);
+            scheduleSave();
+        }
+
+        function addToParty(uid) {
+            if (party.value.length >= 6) {
+                showToast('队伍已经满员了。');
+                return;
+            }
+            const index = box.value.findIndex(pokemon => pokemon.uid === uid);
+            if (index < 0) return;
+            const nextBox = [...box.value];
+            const [selected] = nextBox.splice(index, 1);
+            box.value = nextBox;
+            party.value.push(selected);
+            showToast(`${getSpecies(selected.speciesId).name}加入了队伍。`);
+            scheduleSave();
+        }
+
+        function usePotionOutside(uid) {
+            const pokemon = [...party.value, ...box.value].find(entry => entry.uid === uid);
+            if (!pokemon || inventory.value.potions <= 0) {
+                showToast('没有可以使用的伤药。');
+                return;
+            }
+            if (pokemon.currentHp >= pokemon.maxHp) {
+                showToast(`${getSpecies(pokemon.speciesId).name}不需要治疗。`);
+                return;
+            }
+            inventory.value.potions -= 1;
+            const healed = Math.min(28, pokemon.maxHp - pokemon.currentHp);
+            pokemon.currentHp += healed;
+            showToast(`恢复了 ${healed} 点体力。`);
+            scheduleSave();
+        }
+
+        function buyItem(item) {
+            const shop = {
+                balls: { price: 35, amount: 3, name: '精灵球' },
+                potions: { price: 50, amount: 1, name: '伤药' }
+            }[item];
+            if (!shop || coins.value < shop.price) {
+                showToast('金币不够。');
+                return;
+            }
+            coins.value -= shop.price;
+            inventory.value[item] += shop.amount;
+            showToast(`购买了${shop.name} × ${shop.amount}。`);
+            scheduleSave();
+        }
+
+        function requestReset() {
+            if (!confirmReset.value) {
+                confirmReset.value = true;
+                return;
+            }
+            localStorage.removeItem(SAVE_KEY);
+            world3D?.destroy();
+            battle3D?.destroy();
+            world3D = null;
+            battle3D = null;
+            threeReady.value = false;
+            battle3DReady.value = false;
+            screen.value = 'starter';
+            activeMenu.value = null;
+            battle.value = null;
+            party.value = [];
+            box.value = [];
+            seenIds.value = new Set();
+            caughtIds.value = new Set();
+            confirmReset.value = false;
+            showToast('旧存档已清除。');
+        }
+
+        function selectDex(id) {
+            if (!seenIds.value.has(id)) return;
+            selectedDexId.value = id;
+        }
+
+        function inspectWild(spawn = nearbyWild.value) {
+            if (!spawn) return;
+            seenIds.value = new Set([...seenIds.value, spawn.speciesId]);
+            selectedDexId.value = spawn.speciesId;
+            activeMenu.value = 'dex';
+            pushLog(`观察并记录了${getSpecies(spawn.speciesId).name}。`);
+            scheduleSave();
+        }
+
+        function handleImageError(event) {
+            if (event.currentTarget.dataset.fallbackApplied) return;
+            event.currentTarget.dataset.fallbackApplied = 'true';
+            event.currentTarget.src = imageFallback;
+        }
+
+        const movementDirections = {
+            arrowup: [1, 0], w: [1, 0],
+            arrowdown: [-1, 0], s: [-1, 0],
+            arrowleft: [0, -1], a: [0, -1],
+            arrowright: [0, 1], d: [0, 1]
         };
 
-        const handleScroll = () => {
-            showBackToTop.value = window.scrollY > 700;
-        };
+        function executeMovementKey(key) {
+            const direction = movementDirections[key];
+            if (!direction) return;
+            moveRelative(direction[0], direction[1]);
+        }
 
-        const handleImageError = event => {
-            if (event.currentTarget.src !== imageFallback) event.currentTarget.src = imageFallback;
-        };
+        function processHeldMovement(timestamp) {
+            if (heldMovementKeys.size && screen.value === 'world' && !battle.value && !activeMenu.value && timestamp - lastHeldMovementAt >= 135) {
+                const activeKey = [...heldMovementKeys].at(-1);
+                executeMovementKey(activeKey);
+                lastHeldMovementAt = timestamp;
+            }
+            movementFrame = requestAnimationFrame(processHeldMovement);
+        }
 
-        const formatId = id => String(id).padStart(3, '0');
-        const generationName = id => id > POKEMON_LIMIT ? '特别收录' : (id <= 151 ? '第一世代' : '第二世代');
-        const shortGeneration = id => id > POKEMON_LIMIT ? 'EX' : (id <= 151 ? 'GEN I' : 'GEN II');
-        const formatMeasurement = value => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(value);
-        const formatHeight = height => `${formatMeasurement(Number(height) / 10)} m`;
-        const formatWeight = weight => `${formatMeasurement(Number(weight) / 10)} kg`;
-        const statPercent = value => Math.min(100, Math.max(3, (Number(value) / 180) * 100));
-        const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+        function handleKeydown(event) {
+            const key = event.key.toLowerCase();
+
+            if (battle.value) {
+                if (battle.value.phase !== 'choice') return;
+                if (key === '1' && battlePokemon.value?.moves[0]) useMove(battlePokemon.value.moves[0]);
+                else if (key === '2' && battlePokemon.value?.moves[1]) useMove(battlePokemon.value.moves[1]);
+                else if (key === 'b') throwBall();
+                else if (key === 'p') useBattlePotion();
+                else if (key === 'r') attemptFlee();
+                return;
+            }
+
+            if (activeMenu.value) {
+                if (key === 'escape') closeMenu();
+                return;
+            }
+
+            if (movementDirections[key]) {
+                event.preventDefault();
+                if (!heldMovementKeys.has(key)) {
+                    heldMovementKeys.add(key);
+                    executeMovementKey(key);
+                    lastHeldMovementAt = performance.now();
+                }
+            } else if (key === 'e' || key === ' ') {
+                event.preventDefault();
+                interact();
+            } else if (key === 'f' && nearbyWild.value) inspectWild(nearbyWild.value);
+            else if (key === 't') openMenu('team');
+            else if (key === 'x') openMenu('dex');
+            else if (key === 'b') openMenu('bag');
+        }
+
+        function handleKeyup(event) {
+            heldMovementKeys.delete(event.key.toLowerCase());
+        }
+
+        function clearHeldMovement() {
+            heldMovementKeys.clear();
+            stopVirtualMove();
+        }
+
+        function startVirtualMove(forwardAmount, strafeAmount) {
+            stopVirtualMove();
+            moveRelative(forwardAmount, strafeAmount);
+            virtualMovementTimer = window.setInterval(() => moveRelative(forwardAmount, strafeAmount), 140);
+        }
+
+        function stopVirtualMove() {
+            if (virtualMovementTimer) window.clearInterval(virtualMovementTimer);
+            virtualMovementTimer = null;
+        }
 
         onMounted(() => {
             window.addEventListener('keydown', handleKeydown);
-            window.addEventListener('scroll', handleScroll, { passive: true });
-            fetchPokemon();
+            window.addEventListener('keyup', handleKeyup);
+            window.addEventListener('blur', clearHeldMovement);
+            movementFrame = requestAnimationFrame(processHeldMovement);
+            loadGame();
         });
 
         onBeforeUnmount(() => {
-            activeLoadId += 1;
             window.removeEventListener('keydown', handleKeydown);
-            window.removeEventListener('scroll', handleScroll);
-            document.body.style.overflow = '';
+            window.removeEventListener('keyup', handleKeyup);
+            window.removeEventListener('blur', clearHeldMovement);
+            cancelAnimationFrame(movementFrame);
+            stopVirtualMove();
+            window.clearTimeout(saveTimer);
+            window.clearTimeout(toastTimer);
+            window.clearTimeout(zoneTimer);
+            world3D?.destroy();
+            battle3D?.destroy();
         });
 
         return {
-            pokemonList,
-            loading,
-            loadError,
-            searchQuery,
-            selectedType,
-            selectedGeneration,
-            sortBy,
-            showFavoritesOnly,
-            favorites,
-            selectedPokemon,
-            theme,
-            showBackToTop,
-            searchInput,
-            dialogPanel,
-            generations,
-            pokemonTypes,
-            typeTranslations,
+            screen,
+            player,
+            party,
+            box,
+            inventory,
+            coins,
+            seenIds,
+            caughtIds,
+            defeated,
+            activeMenu,
+            battle,
+            wildSpawns,
+            toast,
+            zoneBanner,
+            isMoving,
+            saveStatus,
+            gameLog,
+            selectedDexId,
+            confirmReset,
+            mapCanvas,
+            minimapCanvas,
+            battleCanvas,
+            renderingError,
+            threeReady,
+            battle3DReady,
+            cameraMode,
+            currentMap,
+            mapTiles,
+            mapGridStyle,
+            playerGridStyle,
+            leadPokemon,
+            leadSpecies,
+            leadHpPercent,
+            caughtCount,
+            ownedCount,
+            aliveCount,
+            lakeUnlocked,
+            starterChoices,
+            battlePokemon,
+            battlePlayerSpecies,
+            battleWildSpecies,
+            battleMessage,
+            dexEntries,
+            selectedDexSpecies,
+            questProgress,
+            questComplete,
+            nearbyWild,
+            moves,
+            species,
+            maps,
+            typeNames,
             typeColors,
-            statTranslations,
             imageFallback,
-            officialCount,
-            loadProgress,
-            filteredPokemon,
-            hasActiveFilters,
-            statTotal,
-            refreshData,
-            isFavorite,
-            toggleFavorite,
-            resetFilters,
-            showDetail,
-            closeDetail,
-            navigateDetail,
-            showRandomPokemon,
-            focusSearch,
-            toggleTheme,
-            handleImageError,
+            getSpecies,
+            getMove,
+            pokemonImage,
+            hpPercent,
+            hpClass,
+            expNeeded,
+            expPercent,
             formatId,
-            generationName,
-            shortGeneration,
-            formatHeight,
-            formatWeight,
-            statPercent,
-            scrollToTop
+            tileClass,
+            tileLabel,
+            chooseStarter,
+            movePlayer,
+            moveRelative,
+            interact,
+            startWildEncounter,
+            startVirtualMove,
+            stopVirtualMove,
+            useMove,
+            throwBall,
+            useBattlePotion,
+            attemptFlee,
+            finishBattle,
+            openMenu,
+            closeMenu,
+            setLead,
+            sendToBox,
+            addToParty,
+            usePotionOutside,
+            buyItem,
+            requestReset,
+            selectDex,
+            inspectWild,
+            handleImageError,
+            cycleCamera,
+            resetCamera
         };
     }
-}).mount('#app');
+});
+
+window.__POKEMON_GAME__ = pokemonGameApp.mount('#app');

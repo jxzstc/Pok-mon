@@ -2,280 +2,472 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#ef4444">
-    <meta name="description" content="关都与城都地区宝可梦图鉴，支持搜索、属性筛选、收藏与能力值查看。">
-    <title>宝可梦图鉴 · 关都与城都</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#13231b">
+    <meta name="description" content="在地图中探索、战斗并捕捉宝可梦的网页冒险游戏。">
+    <title>宝可梦：秘境轨迹</title>
     <link rel="preconnect" href="https://unpkg.com">
-    <link rel="preconnect" href="https://pokeapi.co">
+    <link rel="preconnect" href="https://raw.githubusercontent.com">
     <link rel="stylesheet" href="styles.css">
-    <script>
-        try {
-            const savedTheme = localStorage.getItem('pokedex-theme');
-            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-            document.documentElement.dataset.theme = savedTheme || (prefersDark ? 'dark' : 'light');
-        } catch (_) {}
-    </script>
+    <script src="https://unpkg.com/three@0.152.2/build/three.min.js" defer></script>
     <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js" defer></script>
+    <script src="game-data.js" defer></script>
+    <script src="game-3d.js" defer></script>
     <script src="app.js" defer></script>
 </head>
 <body>
     <div id="app" v-cloak>
-        <div class="background-orb background-orb--one" aria-hidden="true"></div>
-        <div class="background-orb background-orb--two" aria-hidden="true"></div>
-
-        <div class="site-shell">
-            <header class="topbar">
-                <a class="brand" href="#top" aria-label="返回宝可梦图鉴首页">
-                    <span class="pokeball" aria-hidden="true"><span></span></span>
-                    <span class="brand-copy">
-                        <strong>POKÉDEX</strong>
-                        <small>宝可梦图鉴</small>
-                    </span>
-                </a>
-
-                <div class="topbar-actions">
-                    <span class="region-badge"><span class="status-dot"></span>关都 · 城都</span>
-                    <button class="icon-button" type="button" @click="toggleTheme" :aria-label="theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'">
-                        <svg v-if="theme === 'dark'" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.36-6.36-1.42 1.42M7.05 16.95l-1.42 1.42m12.73 0-1.42-1.42M7.05 7.05 5.63 5.63M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z"/></svg>
-                        <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.5 8.5 0 1 0 20.2 15Z"/></svg>
-                    </button>
-                </div>
-            </header>
-
-            <main id="top">
-                <section class="hero" aria-labelledby="page-title">
-                    <div class="hero-copy">
-                        <p class="eyebrow"><span>GEN 01—02</span> TRAINER DATABASE</p>
-                        <h1 id="page-title">遇见你的<br><strong>宝可梦伙伴</strong></h1>
-                        <p class="hero-description">探索关都与城都地区的宝可梦。按名称、编号、世代或属性快速检索，把喜欢的伙伴加入收藏。</p>
-                        <div class="hero-actions">
-                            <button class="primary-button" type="button" @click="focusSearch">
-                                开始探索
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-                            </button>
-                            <button class="secondary-button" type="button" @click="showRandomPokemon" :disabled="pokemonList.length === 0">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 4h3v3M3 17l5-5 4 4 9-9M18 20h3v-3M15 17l2 2 4-4M3 7l3-3 3 3"/></svg>
-                                随机遇见
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="hero-panel" aria-label="图鉴概览">
-                        <div class="hero-panel-glow"></div>
-                        <div class="hero-panel-head">
-                            <span>图鉴同步状态</span>
-                            <span :class="['sync-status', { 'is-loading': loading }]">{{ loading ? '同步中' : (loadError ? '部分可用' : '已就绪') }}</span>
-                        </div>
-                        <div class="hero-count">
-                            <strong>{{ officialCount }}</strong>
-                            <span>/ 251</span>
-                        </div>
-                        <p>已载入宝可梦资料</p>
-                        <div class="progress-track" role="progressbar" aria-label="图鉴加载进度" aria-valuemin="0" aria-valuemax="251" :aria-valuenow="officialCount">
-                            <span :style="{ width: loadProgress + '%' }"></span>
-                        </div>
-                        <div class="hero-metrics">
-                            <div><strong>18</strong><span>种属性</span></div>
-                            <div><strong>2</strong><span>个世代</span></div>
-                            <div><strong>{{ favorites.size }}</strong><span>个收藏</span></div>
-                        </div>
-                    </div>
-                </section>
-
-                <section class="explorer" aria-labelledby="explorer-title">
-                    <div class="section-heading">
-                        <div>
-                            <p class="section-kicker">POKÉMON INDEX</p>
-                            <h2 id="explorer-title">图鉴检索</h2>
-                        </div>
-                        <p>当前显示 <strong>{{ filteredPokemon.length }}</strong> 只<span v-if="loading">，数据仍在载入</span></p>
-                    </div>
-
-                    <div class="control-panel">
-                        <div class="control-row control-row--main">
-                            <label class="search-box">
-                                <span class="sr-only">搜索宝可梦</span>
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.35-4.35m2.35-5.15a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z"/></svg>
-                                <input ref="searchInput" v-model.trim="searchQuery" type="search" placeholder="搜索名称或编号，例如：皮卡丘、#025" autocomplete="off">
-                                <kbd>Ctrl K</kbd>
-                                <button v-if="searchQuery" type="button" @click="searchQuery = ''" aria-label="清空搜索">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
-                                </button>
-                            </label>
-
-                            <label class="select-box">
-                                <span class="sr-only">排序方式</span>
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h12M4 12h9M4 17h6m8-8v10m0 0-3-3m3 3 3-3"/></svg>
-                                <select v-model="sortBy" aria-label="排序方式">
-                                    <option value="id-asc">编号：从小到大</option>
-                                    <option value="id-desc">编号：从大到小</option>
-                                    <option value="name">名称：拼音顺序</option>
-                                    <option value="total-desc">能力总值：从高到低</option>
-                                    <option value="attack-desc">攻击：从高到低</option>
-                                    <option value="speed-desc">速度：从高到低</option>
-                                </select>
-                            </label>
-
-                            <button :class="['favorite-filter', { active: showFavoritesOnly }]" type="button" @click="showFavoritesOnly = !showFavoritesOnly" :aria-pressed="showFavoritesOnly">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.7-7.5 1.1-1.1a5.5 5.5 0 0 0 0-7.8Z"/></svg>
-                                只看收藏
-                                <span>{{ favorites.size }}</span>
-                            </button>
-                        </div>
-
-                        <div class="control-row control-row--filters">
-                            <div class="segmented-control" aria-label="按世代筛选">
-                                <button v-for="generation in generations" :key="generation.value" type="button" @click="selectedGeneration = generation.value" :class="{ active: selectedGeneration === generation.value }" :aria-pressed="selectedGeneration === generation.value">
-                                    {{ generation.label }}
-                                </button>
-                            </div>
-
-                            <div class="type-filter" aria-label="按属性筛选">
-                                <button type="button" @click="selectedType = 'all'" :class="['type-filter-button', 'type-filter-button--all', { active: selectedType === 'all' }]" :aria-pressed="selectedType === 'all'">全部属性</button>
-                                <button v-for="type in pokemonTypes" :key="type.name" type="button" @click="selectedType = type.name" :class="['type-filter-button', { active: selectedType === type.name }]" :style="{ '--type-color': type.color }" :aria-pressed="selectedType === type.name">
-                                    <span></span>{{ type.displayName }}
-                                </button>
-                            </div>
-                        </div>
-
-                        <div v-if="hasActiveFilters" class="active-filter-row">
-                            <span>已启用筛选条件</span>
-                            <button type="button" @click="resetFilters">全部重置</button>
-                        </div>
-                    </div>
-
-                    <div v-if="loading" class="loading-banner" aria-live="polite">
-                        <div class="mini-pokeball" aria-hidden="true"></div>
-                        <div>
-                            <strong>正在同步图鉴资料 · {{ officialCount }}/251</strong>
-                            <span>首次访问需要一点时间，之后会从本地缓存快速载入。</span>
-                        </div>
-                        <div class="loading-line"><span :style="{ width: loadProgress + '%' }"></span></div>
-                    </div>
-
-                    <div v-if="loadError" class="error-banner" role="alert">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.8 2 18.2A2 2 0 0 0 3.7 21h16.6a2 2 0 0 0 1.7-2.8L13.7 3.8a2 2 0 0 0-3.4 0Z"/></svg>
-                        <div><strong>部分资料暂时无法载入</strong><span>{{ loadError }}</span></div>
-                        <button type="button" @click="refreshData">重新加载</button>
-                    </div>
-
-                    <div v-if="filteredPokemon.length" class="pokemon-grid">
-                        <article v-for="pokemon in filteredPokemon" :key="pokemon.id" class="pokemon-card" :style="{ '--type-color': typeColors[pokemon.types[0]] || typeColors.normal }">
-                            <button class="favorite-button" type="button" @click="toggleFavorite(pokemon.id)" :class="{ active: isFavorite(pokemon.id) }" :aria-label="isFavorite(pokemon.id) ? `取消收藏${pokemon.chineseName}` : `收藏${pokemon.chineseName}`">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.7-7.5 1.1-1.1a5.5 5.5 0 0 0 0-7.8Z"/></svg>
-                            </button>
-                            <button class="card-main" type="button" @click="showDetail(pokemon)" :aria-label="`查看${pokemon.chineseName}的详细资料`">
-                                <div class="card-art">
-                                    <span class="card-number">#{{ formatId(pokemon.id) }}</span>
-                                    <span class="card-generation">{{ shortGeneration(pokemon.id) }}</span>
-                                    <div class="card-orbit" aria-hidden="true"></div>
-                                    <img :src="pokemon.image || imageFallback" :alt="pokemon.chineseName" loading="lazy" width="180" height="180" @error="handleImageError">
-                                </div>
-                                <div class="card-content">
-                                    <div class="card-title-row">
-                                        <div>
-                                            <h3>{{ pokemon.chineseName }}</h3>
-                                            <p>{{ pokemon.name }}</p>
-                                        </div>
-                                        <span class="base-total" title="能力总值">{{ statTotal(pokemon) }}</span>
-                                    </div>
-                                    <div class="type-list">
-                                        <span v-for="type in pokemon.types" :key="type" class="type-pill" :style="{ '--type-color': typeColors[type] }">{{ typeTranslations[type] || type }}</span>
-                                    </div>
-                                    <div class="card-footer">
-                                        <span>查看资料</span>
-                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-                                    </div>
-                                </div>
-                            </button>
-                        </article>
-                    </div>
-
-                    <div v-else-if="!loading" class="empty-state">
-                        <div class="empty-pokeball" aria-hidden="true"><span></span></div>
-                        <h3>{{ showFavoritesOnly && favorites.size === 0 ? '收藏夹还是空的' : '没有找到对应的宝可梦' }}</h3>
-                        <p>{{ showFavoritesOnly && favorites.size === 0 ? '点击卡片右上角的爱心，把喜欢的伙伴收藏起来。' : '试试更换关键词、世代或属性筛选条件。' }}</p>
-                        <button type="button" @click="resetFilters">重置筛选</button>
-                    </div>
-                </section>
-            </main>
-
-            <footer class="site-footer">
-                <div class="brand brand--footer">
-                    <span class="pokeball" aria-hidden="true"><span></span></span>
-                    <span class="brand-copy"><strong>POKÉDEX</strong><small>宝可梦图鉴</small></span>
-                </div>
-                <p>资料与图片来自 <a href="https://pokeapi.co/" target="_blank" rel="noreferrer">PokéAPI</a> · 数据会缓存在当前设备</p>
-                <button type="button" @click="refreshData" :disabled="loading">{{ loading ? '正在同步' : '刷新资料' }}</button>
-            </footer>
+        <div v-if="screen === 'loading'" class="boot-screen">
+            <div class="boot-ball"><span></span></div>
+            <p>正在展开地图…</p>
         </div>
 
-        <button v-show="showBackToTop" class="back-to-top" type="button" @click="scrollToTop" aria-label="回到页面顶部">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
-        </button>
+        <main v-else-if="screen === 'starter'" class="intro-screen">
+            <div class="intro-sky" aria-hidden="true"><span></span><span></span><span></span></div>
+            <div class="intro-landscape" aria-hidden="true">
+                <div class="intro-mountain intro-mountain--one"></div>
+                <div class="intro-mountain intro-mountain--two"></div>
+                <div class="intro-trees"></div>
+            </div>
 
-        <teleport to="body">
-            <transition name="modal">
-                <div v-if="selectedPokemon" class="modal-backdrop" @click.self="closeDetail" role="presentation">
-                    <section ref="dialogPanel" class="detail-dialog" role="dialog" aria-modal="true" :aria-labelledby="`pokemon-title-${selectedPokemon.id}`" tabindex="-1">
-                        <button class="dialog-close" type="button" @click="closeDetail" aria-label="关闭详情">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
+            <header class="intro-header">
+                <div class="game-brand">
+                    <span class="brand-ball"><span></span></span>
+                    <span><strong>POKÉMON TRAILS</strong><small>宝可梦 · 秘境轨迹</small></span>
+                </div>
+                <span class="intro-version">WEB ADVENTURE · 1.0</span>
+            </header>
+
+            <section class="intro-content">
+                <div class="intro-copy">
+                    <p class="intro-eyebrow"><span>NEW JOURNEY</span> 你的冒险即将开始</p>
+                    <h1>走进地图，<br><em>遇见未知伙伴</em></h1>
+                    <p>在连接城镇、古木林地与镜月湖岸的开放原野中自由探索。野生宝可梦会直接生活在地图上，由你决定是否靠近、挑战和收服。</p>
+                    <div class="feature-pills">
+                        <span>全屏开放世界</span><span>地图原地战斗</span><span>主动挑战捕捉</span><span>自动存档</span>
+                    </div>
+                </div>
+
+                <div class="starter-panel">
+                    <div class="starter-heading">
+                        <div><span>STEP 01</span><h2>选择初始伙伴</h2></div>
+                        <p>它会成为队伍的第一位成员</p>
+                    </div>
+                    <div class="starter-grid">
+                        <button v-for="starter in starterChoices" :key="starter.id" type="button" class="starter-card" :style="{ '--starter-color': typeColors[starter.types[0]] }" @click="chooseStarter(starter.id)">
+                            <span class="starter-number">#{{ formatId(starter.id) }}</span>
+                            <span class="starter-orbit" aria-hidden="true"></span>
+                            <img :src="pokemonImage(starter)" :alt="starter.name" @error="handleImageError">
+                            <span class="starter-info">
+                                <strong>{{ starter.name }}</strong>
+                                <small>{{ starter.english }}</small>
+                                <span class="type-chip" :style="{ '--type-color': typeColors[starter.types[0]] }">{{ typeNames[starter.types[0]] }}</span>
+                            </span>
+                            <span class="starter-select">选择它 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
                         </button>
+                    </div>
+                    <p class="starter-tip"><kbd>WASD</kbd> 或方向键移动 · 手机端支持虚拟方向键</p>
+                </div>
+            </section>
+        </main>
 
-                        <div class="dialog-visual" :style="{ '--type-color': typeColors[selectedPokemon.types[0]] || typeColors.normal }">
-                            <span class="dialog-number">#{{ formatId(selectedPokemon.id) }}</span>
-                            <span class="dialog-generation">{{ generationName(selectedPokemon.id) }}</span>
-                            <div class="dialog-orbit" aria-hidden="true"></div>
-                            <img :src="selectedPokemon.image || imageFallback" :alt="selectedPokemon.chineseName" @error="handleImageError">
-                            <button class="dialog-favorite" type="button" @click="toggleFavorite(selectedPokemon.id)" :class="{ active: isFavorite(selectedPokemon.id) }" :aria-label="isFavorite(selectedPokemon.id) ? '取消收藏' : '加入收藏'">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.7-7.5 1.1-1.1a5.5 5.5 0 0 0 0-7.8Z"/></svg>
-                                {{ isFavorite(selectedPokemon.id) ? '已收藏' : '收藏' }}
-                            </button>
+        <div v-else class="game-root">
+            <header class="game-topbar">
+                <div class="game-brand game-brand--compact">
+                    <span class="brand-ball"><span></span></span>
+                    <span><strong>POKÉMON TRAILS</strong><small>秘境轨迹</small></span>
+                </div>
+
+                <div class="zone-chip">
+                    <span class="zone-dot"></span>
+                    <span><small>CURRENT AREA</small><strong>{{ currentMap.name }}</strong></span>
+                </div>
+
+                <div class="topbar-stats">
+                    <span title="金币"><i>◆</i><strong>{{ coins }}</strong></span>
+                    <span title="精灵球"><i class="tiny-ball"></i><strong>{{ inventory.balls }}</strong></span>
+                    <span title="已收服种类"><i>◉</i><strong>{{ caughtCount }}</strong></span>
+                </div>
+
+                <nav class="topbar-nav" aria-label="游戏菜单">
+                    <button type="button" @click="openMenu('team')"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7-3a4 4 0 0 1 0 8m6 5v-2a4 4 0 0 0-3-3.87"/></svg><span>队伍</span></button>
+                    <button type="button" @click="openMenu('dex')"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15Z"/></svg><span>图鉴</span></button>
+                    <button type="button" @click="openMenu('bag')"><svg viewBox="0 0 24 24"><path d="M6 8V6a6 6 0 0 1 12 0v2m2 0H4l1 13h14l1-13Z"/></svg><span>背包</span></button>
+                    <button type="button" @click="openMenu('help')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.4 2.4 0 1 1 3.7 2c-.9.6-1.5 1-1.5 2M12 17h.01"/></svg><span>帮助</span></button>
+                </nav>
+                <span class="save-indicator"><i></i>{{ saveStatus }}</span>
+            </header>
+
+            <div class="world-layout">
+                <section class="map-section" aria-label="探索地图">
+                    <div class="map-heading">
+                        <div>
+                            <p>AREA {{ Object.keys(maps).indexOf(currentMap.id) + 1 }} / {{ Object.keys(maps).length }}</p>
+                            <h1>{{ currentMap.name }}</h1>
+                            <span>{{ currentMap.subtitle }}</span>
+                        </div>
+                        <div class="map-goal">
+                            <span class="complete"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+                            <p><small>生态扫描</small><strong>附近共有 {{ wildSpawns.filter(spawn => spawn.active).length }} 只野生宝可梦</strong></p>
+                        </div>
+                    </div>
+
+                    <div :class="['map-frame', `map-theme--${currentMap.theme}`]">
+                        <div class="map-corner map-corner--top"><span>{{ currentMap.name }}</span><small>{{ player.x }}, {{ player.y }}</small></div>
+                        <div class="map-viewport">
+                            <canvas ref="mapCanvas" class="map-canvas" aria-label="可旋转的 3D 探索地图"></canvas>
+                            <div v-if="renderingError" class="webgl-error"><span>3D</span><p>{{ renderingError }}</p></div>
+                            <div v-if="!battle" class="camera-controls" aria-label="3D 相机控制">
+                                <button type="button" @click="cycleCamera" title="切换第一人称、第三人称或全景视角">
+                                    <svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3V7Z"/><circle cx="12" cy="13" r="4"/></svg>
+                                    {{ cameraMode === 'first' ? '第一人称' : cameraMode === 'third' ? '第三人称' : '全景' }}
+                                </button>
+                                <button type="button" @click="resetCamera" title="复位相机">
+                                    <svg viewBox="0 0 24 24"><path d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 11.8 2.4L20 14M4 10l2.7-3.4A7 7 0 0 1 18.5 9"/></svg>
+                                </button>
+                            </div>
+                            <div v-if="cameraMode === 'first'" class="fps-crosshair" aria-hidden="true"><i></i><i></i></div>
+                            <div v-if="!battle" class="camera-tip"><span>{{ cameraMode === 'overview' ? '拖动旋转' : '点击 / 滑动转向' }}</span><i></i><span>{{ cameraMode === 'first' ? 'WASD 移动' : '滚轮缩放' }}</span></div>
                         </div>
 
-                        <div class="dialog-content">
-                            <div class="dialog-heading">
-                                <div>
-                                    <p>{{ selectedPokemon.name }}</p>
-                                    <h2 :id="`pokemon-title-${selectedPokemon.id}`">{{ selectedPokemon.chineseName }}</h2>
-                                </div>
-                                <div class="type-list">
-                                    <span v-for="type in selectedPokemon.types" :key="type" class="type-pill" :style="{ '--type-color': typeColors[type] }">{{ typeTranslations[type] || type }}</span>
-                                </div>
-                            </div>
-
-                            <div class="quick-stats">
-                                <div><span>身高</span><strong>{{ formatHeight(selectedPokemon.height) }}</strong></div>
-                                <div><span>体重</span><strong>{{ formatWeight(selectedPokemon.weight) }}</strong></div>
-                                <div><span>能力总值</span><strong>{{ statTotal(selectedPokemon) }}</strong></div>
-                            </div>
-
-                            <div class="stats-section">
-                                <div class="stats-heading"><h3>基础能力</h3><span>BASE STATS</span></div>
-                                <div class="stat-row" v-for="stat in selectedPokemon.stats" :key="stat.name">
-                                    <span>{{ statTranslations[stat.name] || stat.name }}</span>
-                                    <strong>{{ stat.value }}</strong>
-                                    <div class="stat-track"><span :style="{ width: statPercent(stat.value) + '%', '--type-color': typeColors[selectedPokemon.types[0]] }"></span></div>
+                        <transition name="toast">
+                            <div v-if="nearbyWild && !battle" class="wild-interaction-prompt">
+                                <div class="wild-prompt-art"><img :src="pokemonImage(getSpecies(nearbyWild.speciesId))" :alt="getSpecies(nearbyWild.speciesId).name" @error="handleImageError"></div>
+                                <div><small>{{ nearbyWild.areaName }} · WILD POKÉMON</small><strong>{{ getSpecies(nearbyWild.speciesId).name }} <em>Lv.{{ nearbyWild.level }}</em></strong><span>可以直接离开，或主动发起挑战</span></div>
+                                <div class="wild-prompt-actions">
+                                    <button type="button" class="inspect" @click="inspectWild(nearbyWild)"><kbd>F</kbd> 查看图鉴</button>
+                                    <button type="button" class="engage" @click="startWildEncounter(nearbyWild)"><kbd>E</kbd> 开始战斗</button>
                                 </div>
                             </div>
+                        </transition>
 
-                            <div class="dialog-navigation">
-                                <button type="button" @click="navigateDetail(-1)" :disabled="filteredPokemon.length < 2">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-                                    上一只
-                                </button>
-                                <span>可使用 ← → 切换</span>
-                                <button type="button" @click="navigateDetail(1)" :disabled="filteredPokemon.length < 2">
-                                    下一只
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-                                </button>
+                        <div v-if="!battle" class="openworld-minimap">
+                            <header><span>区域地图</span><small>{{ currentMap.name }}</small></header>
+                            <canvas ref="minimapCanvas" aria-label="开放世界小地图"></canvas>
+                            <footer><span><i class="map-dot map-dot--land"></i>陆生</span><span><i class="map-dot map-dot--water"></i>水生</span><span><i class="map-dot map-dot--air"></i>飞行</span></footer>
+                        </div>
+
+                        <transition name="zone-pop">
+                            <div v-if="zoneBanner" class="zone-banner">
+                                <small>NOW ENTERING</small>
+                                <strong>{{ currentMap.name }}</strong>
+                                <span>{{ currentMap.subtitle }}</span>
                             </div>
+                        </transition>
+
+                        <div class="map-legend">
+                            <span><i class="legend-grass"></i>高草丛</span>
+                            <span><i class="legend-center">＋</i>恢复中心</span>
+                            <span><i class="legend-portal"></i>区域入口</span>
+                        </div>
+                    </div>
+
+                    <div v-if="!battle" class="map-controls">
+                        <div class="control-hint">
+                            <span class="keyboard-keys"><kbd>W</kbd><span><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></span>
+                            <p><strong>FPS 式探索</strong><small>鼠标看向 · WASD 移动 · E 互动</small></p>
+                        </div>
+                        <div class="dpad" aria-label="移动方向键">
+                            <button type="button" class="dpad-up" @pointerdown.prevent="startVirtualMove(1, 0)" @pointerup="stopVirtualMove" @pointercancel="stopVirtualMove" @pointerleave="stopVirtualMove" aria-label="向前">▲</button>
+                            <button type="button" class="dpad-left" @pointerdown.prevent="startVirtualMove(0, -1)" @pointerup="stopVirtualMove" @pointercancel="stopVirtualMove" @pointerleave="stopVirtualMove" aria-label="向左横移">◀</button>
+                            <button type="button" class="dpad-center" @click="interact" aria-label="互动">E</button>
+                            <button type="button" class="dpad-right" @pointerdown.prevent="startVirtualMove(0, 1)" @pointerup="stopVirtualMove" @pointercancel="stopVirtualMove" @pointerleave="stopVirtualMove" aria-label="向右横移">▶</button>
+                            <button type="button" class="dpad-down" @pointerdown.prevent="startVirtualMove(-1, 0)" @pointerup="stopVirtualMove" @pointercancel="stopVirtualMove" @pointerleave="stopVirtualMove" aria-label="后退">▼</button>
+                        </div>
+                        <div class="step-counter"><span>{{ player.steps }}</span><small>探索步数</small></div>
+                    </div>
+                </section>
+
+                <aside v-show="!battle" class="game-hud">
+                    <section class="hud-card partner-card">
+                        <div class="hud-card-heading"><span>当前伙伴</span><button type="button" @click="openMenu('team')">管理队伍</button></div>
+                        <div v-if="leadPokemon" class="partner-main">
+                            <div class="partner-art" :style="{ '--partner-color': typeColors[leadSpecies.types[0]] }">
+                                <span></span><img :src="pokemonImage(leadSpecies)" :alt="leadSpecies.name" @error="handleImageError">
+                            </div>
+                            <div class="partner-copy">
+                                <p><small>LEAD PARTNER</small><span>Lv.{{ leadPokemon.level }}</span></p>
+                                <h2>{{ leadSpecies.name }}</h2>
+                                <div class="type-row"><span v-for="type in leadSpecies.types" :key="type" :style="{ '--type-color': typeColors[type] }">{{ typeNames[type] }}</span></div>
+                            </div>
+                        </div>
+                        <div v-if="leadPokemon" class="partner-bars">
+                            <div class="bar-label"><span>HP</span><strong>{{ leadPokemon.currentHp }} / {{ leadPokemon.maxHp }}</strong></div>
+                            <div :class="['value-track', hpClass(leadPokemon)]"><span :style="{ width: leadHpPercent + '%' }"></span></div>
+                            <div class="bar-label exp-label"><span>EXP</span><strong>{{ leadPokemon.exp }} / {{ expNeeded(leadPokemon) }}</strong></div>
+                            <div class="value-track exp"><span :style="{ width: expPercent(leadPokemon) + '%' }"></span></div>
+                        </div>
+                        <div class="party-dots">
+                            <button v-for="pokemon in party" :key="pokemon.uid" type="button" :class="{ fainted: pokemon.currentHp <= 0, lead: pokemon.uid === leadPokemon.uid }" @click="setLead(pokemon.uid)" :title="getSpecies(pokemon.speciesId).name">
+                                <img :src="pokemonImage(getSpecies(pokemon.speciesId))" :alt="getSpecies(pokemon.speciesId).name" @error="handleImageError">
+                            </button>
+                            <span v-for="slot in Math.max(0, 6 - party.length)" :key="`empty-${slot}`"></span>
                         </div>
                     </section>
-                </div>
-            </transition>
-        </teleport>
+
+                    <section class="hud-card quest-card">
+                        <div class="hud-card-heading"><span>当前目标</span><em :class="{ complete: questComplete }">{{ questComplete ? '完成' : '进行中' }}</em></div>
+                        <div class="quest-main">
+                            <span class="quest-icon"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg></span>
+                            <div><small>TRAINER MISSION</small><h3>收服五种宝可梦</h3><p>完成后证明你已经掌握探索与捕捉。</p></div>
+                        </div>
+                        <div class="quest-progress"><span :style="{ width: (questProgress / 5 * 100) + '%' }"></span></div>
+                        <div class="quest-count"><span>{{ questProgress }} / 5</span><strong>{{ questComplete ? '训练家认证完成' : '继续前往高草丛' }}</strong></div>
+                    </section>
+
+                    <section class="hud-card activity-card">
+                        <div class="hud-card-heading"><span>冒险记录</span><em>LIVE</em></div>
+                        <ul>
+                            <li v-for="(entry, index) in gameLog" :key="`${entry}-${index}`"><span></span><p>{{ entry }}</p></li>
+                        </ul>
+                    </section>
+
+                    <section class="hud-quick-actions">
+                        <button type="button" @click="openMenu('bag')"><span class="quick-ball"></span><p><strong>{{ inventory.balls }}</strong><small>精灵球</small></p></button>
+                        <button type="button" @click="openMenu('bag')"><span class="potion-icon">＋</span><p><strong>{{ inventory.potions }}</strong><small>伤药</small></p></button>
+                        <button type="button" @click="openMenu('dex')"><span class="dex-icon">◉</span><p><strong>{{ caughtCount }}</strong><small>已收服</small></p></button>
+                    </section>
+                </aside>
+            </div>
+
+            <nav class="mobile-game-nav" aria-label="移动端菜单">
+                <button type="button" class="active"><svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1v-9Z"/></svg><span>地图</span></button>
+                <button type="button" @click="openMenu('team')"><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m1-10h5m-2.5-2.5v5"/></svg><span>队伍</span></button>
+                <button type="button" @click="openMenu('dex')"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zM9 3v18m3-14h4m-4 4h4"/></svg><span>图鉴</span></button>
+                <button type="button" @click="openMenu('bag')"><svg viewBox="0 0 24 24"><path d="M6 8V6a6 6 0 0 1 12 0v2m2 0H4l1 13h14l1-13Z"/></svg><span>背包</span></button>
+            </nav>
+        </div>
+
+        <transition name="toast">
+            <div v-if="toast" class="game-toast"><span class="mini-brand-ball"><i></i></span><p>{{ toast }}</p></div>
+        </transition>
+
+        <transition name="menu-fade">
+            <div v-if="activeMenu" class="menu-backdrop" @click.self="closeMenu">
+                <section class="game-menu" role="dialog" aria-modal="true" :aria-label="`${activeMenu}菜单`">
+                    <header class="game-menu-header">
+                        <div>
+                            <small>TRAINER MENU</small>
+                            <h2>{{ activeMenu === 'team' ? '伙伴队伍' : activeMenu === 'dex' ? '探索图鉴' : activeMenu === 'bag' ? '旅行背包' : '游戏指南' }}</h2>
+                        </div>
+                        <nav>
+                            <button type="button" :class="{ active: activeMenu === 'team' }" @click="activeMenu = 'team'">队伍</button>
+                            <button type="button" :class="{ active: activeMenu === 'dex' }" @click="activeMenu = 'dex'">图鉴</button>
+                            <button type="button" :class="{ active: activeMenu === 'bag' }" @click="activeMenu = 'bag'">背包</button>
+                            <button type="button" :class="{ active: activeMenu === 'help' }" @click="activeMenu = 'help'">帮助</button>
+                        </nav>
+                        <button type="button" class="menu-close" @click="closeMenu" aria-label="关闭菜单"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+                    </header>
+
+                    <div v-if="activeMenu === 'team'" class="menu-content team-menu">
+                        <div class="menu-section-title"><div><small>ACTIVE PARTY</small><h3>出战队伍</h3></div><span>{{ party.length }} / 6</span></div>
+                        <div class="party-list">
+                            <article v-for="(pokemon, index) in party" :key="pokemon.uid" :class="['party-card', { lead: index === 0, fainted: pokemon.currentHp <= 0 }]" :style="{ '--pokemon-color': typeColors[getSpecies(pokemon.speciesId).types[0]] }">
+                                <span class="party-position">{{ index === 0 ? 'LEAD' : `0${index + 1}` }}</span>
+                                <div class="party-card-art"><img :src="pokemonImage(getSpecies(pokemon.speciesId))" :alt="getSpecies(pokemon.speciesId).name" @error="handleImageError"></div>
+                                <div class="party-card-info">
+                                    <p><small>#{{ formatId(pokemon.speciesId) }}</small><span>Lv.{{ pokemon.level }}</span></p>
+                                    <h4>{{ getSpecies(pokemon.speciesId).name }}</h4>
+                                    <div class="type-row"><span v-for="type in getSpecies(pokemon.speciesId).types" :key="type" :style="{ '--type-color': typeColors[type] }">{{ typeNames[type] }}</span></div>
+                                    <div class="bar-label"><span>HP</span><strong>{{ pokemon.currentHp }}/{{ pokemon.maxHp }}</strong></div>
+                                    <div :class="['value-track', hpClass(pokemon)]"><span :style="{ width: hpPercent(pokemon) + '%' }"></span></div>
+                                </div>
+                                <div class="party-card-actions">
+                                    <button v-if="index !== 0" type="button" @click="setLead(pokemon.uid)">设为领队</button>
+                                    <button type="button" @click="usePotionOutside(pokemon.uid)" :disabled="inventory.potions <= 0 || pokemon.currentHp >= pokemon.maxHp">使用伤药</button>
+                                    <button type="button" class="subtle" @click="sendToBox(pokemon.uid)" :disabled="party.length <= 1">送入盒中</button>
+                                </div>
+                            </article>
+                        </div>
+
+                        <div class="menu-section-title box-title"><div><small>STORAGE BOX</small><h3>宝可梦收纳盒</h3></div><span>{{ box.length }}</span></div>
+                        <div v-if="box.length" class="box-grid">
+                            <button v-for="pokemon in box" :key="pokemon.uid" type="button" @click="addToParty(pokemon.uid)">
+                                <img :src="pokemonImage(getSpecies(pokemon.speciesId))" :alt="getSpecies(pokemon.speciesId).name" @error="handleImageError">
+                                <span><strong>{{ getSpecies(pokemon.speciesId).name }}</strong><small>Lv.{{ pokemon.level }} · 点击加入队伍</small></span>
+                            </button>
+                        </div>
+                        <div v-else class="small-empty">捕捉到队伍满员后，新的伙伴会来到这里。</div>
+                    </div>
+
+                    <div v-else-if="activeMenu === 'dex'" class="menu-content dex-menu">
+                        <div class="dex-summary">
+                            <div><span>{{ seenIds.size }}</span><small>遇见</small></div>
+                            <div><span>{{ caughtCount }}</span><small>收服</small></div>
+                            <p>每个区域都有不同的生态。降低对手 HP 能显著提高捕捉成功率。</p>
+                        </div>
+                        <div class="dex-layout">
+                            <div class="dex-list">
+                                <button v-for="entry in dexEntries" :key="entry.id" type="button" :class="{ locked: !seenIds.has(entry.id), caught: caughtIds.has(entry.id), active: selectedDexId === entry.id }" @click="selectDex(entry.id)">
+                                    <span class="dex-list-number">#{{ formatId(entry.id) }}</span>
+                                    <img v-if="seenIds.has(entry.id)" :src="pokemonImage(entry)" :alt="entry.name" @error="handleImageError">
+                                    <span v-else class="dex-silhouette">?</span>
+                                    <span><strong>{{ seenIds.has(entry.id) ? entry.name : '未发现' }}</strong><small>{{ caughtIds.has(entry.id) ? '已收服' : seenIds.has(entry.id) ? '已遇见' : '???' }}</small></span>
+                                    <i v-if="caughtIds.has(entry.id)">✓</i>
+                                </button>
+                            </div>
+                            <div class="dex-detail">
+                                <template v-if="selectedDexSpecies">
+                                    <span class="dex-detail-number">#{{ formatId(selectedDexSpecies.id) }}</span>
+                                    <div class="dex-detail-art" :style="{ '--pokemon-color': typeColors[selectedDexSpecies.types[0]] }"><span></span><img :src="pokemonImage(selectedDexSpecies)" :alt="selectedDexSpecies.name" @error="handleImageError"></div>
+                                    <small>{{ selectedDexSpecies.english }}</small>
+                                    <h3>{{ selectedDexSpecies.name }}</h3>
+                                    <div class="type-row"><span v-for="type in selectedDexSpecies.types" :key="type" :style="{ '--type-color': typeColors[type] }">{{ typeNames[type] }}</span></div>
+                                    <p>常见栖息地：<strong>{{ selectedDexSpecies.habitat }}</strong></p>
+                                    <div class="dex-base-stats"><span><small>体力</small><strong>{{ selectedDexSpecies.base.hp }}</strong></span><span><small>攻击</small><strong>{{ selectedDexSpecies.base.attack }}</strong></span><span><small>防御</small><strong>{{ selectedDexSpecies.base.defense }}</strong></span><span><small>速度</small><strong>{{ selectedDexSpecies.base.speed }}</strong></span></div>
+                                    <div :class="['dex-status', { caught: caughtIds.has(selectedDexSpecies.id) }]">{{ caughtIds.has(selectedDexSpecies.id) ? '已加入收藏记录' : '尚未收服' }}</div>
+                                </template>
+                                <div v-else class="dex-placeholder"><span>◉</span><p>从左侧选择已经遇见的宝可梦</p></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div v-else-if="activeMenu === 'bag'" class="menu-content bag-menu">
+                        <div class="wallet-card"><span>TRAINER WALLET</span><p><i>◆</i><strong>{{ coins }}</strong><small>金币</small></p></div>
+                        <div class="inventory-grid">
+                            <article class="item-card">
+                                <div class="item-art"><span class="bag-ball"><i></i></span></div>
+                                <div><small>CAPTURE ITEM</small><h3>精灵球</h3><p>用于捕捉野生宝可梦。HP 越低越容易成功。</p></div>
+                                <strong class="item-count">× {{ inventory.balls }}</strong>
+                            </article>
+                            <article class="item-card">
+                                <div class="item-art"><span class="bag-potion">＋</span></div>
+                                <div><small>RECOVERY ITEM</small><h3>伤药</h3><p>恢复一只伙伴 28 点 HP，战斗中使用会消耗回合。</p></div>
+                                <strong class="item-count">× {{ inventory.potions }}</strong>
+                            </article>
+                        </div>
+                        <div class="shop-panel">
+                            <div><small>SUPPLY SHOP</small><h3>旅行补给</h3><p>在这里使用冒险中获得的金币补充道具。</p></div>
+                            <button type="button" @click="buyItem('balls')" :disabled="coins < 35"><span class="mini-ball-icon"></span><p><strong>精灵球 ×3</strong><small>◆ 35</small></p></button>
+                            <button type="button" @click="buyItem('potions')" :disabled="coins < 50"><span class="mini-potion-icon">＋</span><p><strong>伤药 ×1</strong><small>◆ 50</small></p></button>
+                        </div>
+                    </div>
+
+                    <div v-else class="menu-content help-menu">
+                        <div class="help-grid">
+                            <section><span class="help-number">01</span><h3>地图探索</h3><p>使用 WASD、方向键或虚拟方向键移动。高草丛会触发随机遭遇，光门连接不同区域。</p></section>
+                            <section><span class="help-number">02</span><h3>回合战斗</h3><p>招式威力、攻防、速度和属性克制都会影响结果。快捷键 1/2 可直接选择招式。</p></section>
+                            <section><span class="help-number">03</span><h3>捕捉伙伴</h3><p>先降低野生宝可梦的 HP，再按 B 或点击精灵球。稀有宝可梦需要更多耐心。</p></section>
+                            <section><span class="help-number">04</span><h3>恢复与存档</h3><p>走到红色屋顶的中心即可全队恢复。游戏会自动保存在当前浏览器中。</p></section>
+                        </div>
+                        <div class="shortcut-panel"><span><kbd>WASD</kbd>移动</span><span><kbd>E</kbd>互动 / 战斗</span><span><kbd>F</kbd>观察图鉴</span><span><kbd>T</kbd>队伍</span><span><kbd>X</kbd>图鉴</span><span><kbd>B</kbd>背包 / 战斗捕捉</span><span><kbd>R</kbd>逃跑</span></div>
+                        <div class="save-panel">
+                            <div><small>LOCAL SAVE</small><h3>本地冒险存档</h3><p>当前进度保存在这台设备的浏览器中。清除浏览器数据也会清除存档。</p></div>
+                            <button type="button" :class="{ danger: confirmReset }" @click="requestReset">{{ confirmReset ? '再次点击，确认重新开始' : '清除存档并重新开始' }}</button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </transition>
+
+        <transition name="battle-fade">
+            <div v-if="false" class="field-battle-ui">
+                <section class="field-enemy-status">
+                    <div><small>WILD · {{ nearbyWild?.areaName || currentMap.name }}</small><h2>{{ battleWildSpecies.name }} <em>Lv.{{ battle.wild.level }}</em></h2></div>
+                    <div class="field-hp-row"><span>HP</span><div :class="['battle-hp-track', hpClass(battle.wild)]"><i :style="{ width: hpPercent(battle.wild) + '%' }"></i></div><strong>{{ battle.wild.currentHp }}/{{ battle.wild.maxHp }}</strong></div>
+                </section>
+
+                <section class="field-player-status">
+                    <img :src="pokemonImage(battlePlayerSpecies)" :alt="battlePlayerSpecies.name" @error="handleImageError">
+                    <div><small>当前伙伴</small><h3>{{ battlePlayerSpecies.name }} <em>Lv.{{ battlePokemon.level }}</em></h3><div class="field-hp-row"><span>HP</span><div :class="['battle-hp-track', hpClass(battlePokemon)]"><i :style="{ width: hpPercent(battlePokemon) + '%' }"></i></div><strong>{{ battlePokemon.currentHp }}/{{ battlePokemon.maxHp }}</strong></div></div>
+                </section>
+
+                <div class="field-battle-log"><span class="dialogue-ball"><i></i></span><p>{{ battleMessage }}</p><span v-if="battle.phase === 'busy' || battle.phase === 'intro'" class="thinking-dots"><i></i><i></i><i></i></span></div>
+
+                <section v-if="battle.phase === 'choice'" class="field-battle-actions">
+                    <div class="field-moves">
+                        <button v-for="(moveId, index) in battlePokemon.moves" :key="moveId" type="button" :style="{ '--move-color': typeColors[getMove(moveId).type] }" @click="useMove(moveId)">
+                            <kbd>{{ index + 1 }}</kbd><span><small>{{ typeNames[getMove(moveId).type] }} · {{ getMove(moveId).power }}</small><strong>{{ getMove(moveId).name }}</strong></span>
+                        </button>
+                    </div>
+                    <div class="field-utilities">
+                        <button type="button" @click="throwBall" :disabled="inventory.balls <= 0"><span class="action-ball"><i></i></span><small>B</small><strong>捕捉 {{ inventory.balls }}</strong></button>
+                        <button type="button" @click="useBattlePotion" :disabled="inventory.potions <= 0 || battlePokemon.currentHp >= battlePokemon.maxHp"><span class="action-potion">＋</span><small>P</small><strong>伤药 {{ inventory.potions }}</strong></button>
+                        <button type="button" @click="attemptFlee"><span class="action-run">➜</span><small>R</small><strong>离开</strong></button>
+                    </div>
+                </section>
+
+                <section v-else-if="['victory', 'caught', 'fled', 'lost'].includes(battle.phase)" :class="['field-battle-result', `result--${battle.phase}`]">
+                    <small>{{ battle.phase === 'victory' ? 'BATTLE WON' : battle.phase === 'caught' ? 'NEW PARTNER' : battle.phase === 'lost' ? 'TEAM EXHAUSTED' : 'BATTLE ENDED' }}</small>
+                    <h2>{{ battle.phase === 'victory' ? '战斗胜利' : battle.phase === 'caught' ? `成功收服${battleWildSpecies.name}` : battle.phase === 'lost' ? '伙伴们需要休息' : '安全离开了战斗' }}</h2>
+                    <p v-if="battle.phase === 'victory'">经验 +{{ battle.rewardExp }} · 金币 +{{ battle.rewardCoins }}</p>
+                    <p v-else-if="battle.phase === 'caught'">已加入{{ battle.captureDestination }} · 金币 +{{ battle.rewardCoins }}</p>
+                    <button type="button" @click="finishBattle">{{ battle.phase === 'lost' ? '返回中心' : '继续探索' }}<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+                </section>
+
+                <div v-if="battle.captureState && battle.captureState !== 'break'" :class="['field-capture-indicator', battle.captureState]"><span class="action-ball"><i></i></span><small>{{ battle.captureState === 'caught' ? '收服成功' : '精灵球正在摇晃…' }}</small></div>
+            </div>
+        </transition>
+
+        <transition name="battle-fade">
+            <div v-if="battle" :class="['battle-overlay', `battle-theme--${currentMap.theme}`]">
+                <div class="battle-vignette"></div>
+                <header class="battle-header">
+                    <div class="game-brand game-brand--battle"><span class="brand-ball"><span></span></span><span><strong>WILD ENCOUNTER</strong><small>{{ currentMap.name }}</small></span></div>
+                    <span>TURN-BASED BATTLE</span>
+                </header>
+
+                <main class="battle-field">
+                    <canvas ref="battleCanvas" :class="['battle-canvas', { ready: battle3DReady }]" aria-label="3D 宝可梦战斗场景"></canvas>
+                    <section class="combatant combatant--wild">
+                        <div class="combat-status">
+                            <div><span>WILD</span><h2>{{ battleWildSpecies.name }}</h2><small>Lv.{{ battle.wild.level }}</small></div>
+                            <div class="combat-hp"><p><span>HP</span><strong>{{ battle.wild.currentHp }} / {{ battle.wild.maxHp }}</strong></p><div :class="['battle-hp-track', hpClass(battle.wild)]"><span :style="{ width: hpPercent(battle.wild) + '%' }"></span></div></div>
+                            <div class="type-row"><span v-for="type in battleWildSpecies.types" :key="type" :style="{ '--type-color': typeColors[type] }">{{ typeNames[type] }}</span></div>
+                        </div>
+                        <div :class="['wild-platform', { 'three-hidden': battle3DReady }]"></div>
+                        <img v-show="!battle.captureState || battle.captureState === 'break'" :class="['battle-pokemon battle-pokemon--wild', battle.wildEffect, { escaping: battle.phase === 'fled', 'three-hidden': battle3DReady }]" :src="pokemonImage(battleWildSpecies)" :alt="battleWildSpecies.name" @error="handleImageError">
+                        <div v-if="battle.captureState && battle.captureState !== 'break'" :class="['capture-ball-animation', battle.captureState]"><span><i></i></span></div>
+                    </section>
+
+                    <section class="combatant combatant--player">
+                        <div :class="['player-platform', { 'three-hidden': battle3DReady }]"></div>
+                        <img :class="['battle-pokemon battle-pokemon--player', battle.playerEffect, { fainted: battlePokemon && battlePokemon.currentHp <= 0, 'three-hidden': battle3DReady }]" :src="pokemonImage(battlePlayerSpecies)" :alt="battlePlayerSpecies.name" @error="handleImageError">
+                        <div class="combat-status">
+                            <div><span>PARTNER</span><h2>{{ battlePlayerSpecies.name }}</h2><small>Lv.{{ battlePokemon.level }}</small></div>
+                            <div class="combat-hp"><p><span>HP</span><strong>{{ battlePokemon.currentHp }} / {{ battlePokemon.maxHp }}</strong></p><div :class="['battle-hp-track', hpClass(battlePokemon)]"><span :style="{ width: hpPercent(battlePokemon) + '%' }"></span></div></div>
+                            <div class="combat-exp"><span :style="{ width: expPercent(battlePokemon) + '%' }"></span></div>
+                        </div>
+                    </section>
+                </main>
+
+                <section class="battle-console">
+                    <div class="battle-dialogue">
+                        <span class="dialogue-ball"><i></i></span>
+                        <div><small>BATTLE LOG</small><p>{{ battleMessage }}</p></div>
+                        <span v-if="battle.phase === 'busy' || battle.phase === 'intro'" class="thinking-dots"><i></i><i></i><i></i></span>
+                    </div>
+
+                    <div v-if="battle.phase === 'choice'" class="battle-actions">
+                        <div class="move-actions">
+                            <button v-for="(moveId, index) in battlePokemon.moves" :key="moveId" type="button" :style="{ '--move-color': typeColors[getMove(moveId).type] }" @click="useMove(moveId)">
+                                <span class="move-key">{{ index + 1 }}</span>
+                                <span><small>{{ typeNames[getMove(moveId).type] }} · 威力 {{ getMove(moveId).power }}</small><strong>{{ getMove(moveId).name }}</strong></span>
+                                <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+                            </button>
+                        </div>
+                        <div class="utility-actions">
+                            <button type="button" class="capture-action" @click="throwBall" :disabled="inventory.balls <= 0"><span class="action-ball"><i></i></span><span><strong>捕捉</strong><small>B · 剩余 {{ inventory.balls }}</small></span></button>
+                            <button type="button" @click="useBattlePotion" :disabled="inventory.potions <= 0 || battlePokemon.currentHp >= battlePokemon.maxHp"><span class="action-potion">＋</span><span><strong>伤药</strong><small>P · 剩余 {{ inventory.potions }}</small></span></button>
+                            <button type="button" @click="attemptFlee"><span class="action-run">➜</span><span><strong>逃跑</strong><small>R · 成功率受速度影响</small></span></button>
+                        </div>
+                    </div>
+
+                    <div v-else-if="['victory', 'caught', 'fled', 'lost'].includes(battle.phase)" :class="['battle-result', `result--${battle.phase}`]">
+                        <div>
+                            <small>{{ battle.phase === 'victory' ? 'BATTLE WON' : battle.phase === 'caught' ? 'NEW PARTNER' : battle.phase === 'lost' ? 'TEAM EXHAUSTED' : 'BATTLE ENDED' }}</small>
+                            <h3>{{ battle.phase === 'victory' ? '战斗胜利！' : battle.phase === 'caught' ? `成功收服${battleWildSpecies.name}` : battle.phase === 'lost' ? '伙伴们需要休息' : '安全离开了战斗' }}</h3>
+                            <p v-if="battle.phase === 'victory'">经验 +{{ battle.rewardExp }} · 金币 +{{ battle.rewardCoins }}</p>
+                            <p v-else-if="battle.phase === 'caught'">金币奖励 +{{ battle.rewardCoins }} · 已加入{{ battle.captureDestination }}</p>
+                            <p v-else-if="battle.phase === 'lost'">将返回青叶镇宝可梦中心</p>
+                        </div>
+                        <button type="button" @click="finishBattle">{{ battle.phase === 'lost' ? '返回中心' : '继续探索' }}<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+                    </div>
+
+                    <div v-else class="battle-waiting"><span></span><p>{{ battle.phase === 'intro' ? '野生宝可梦正在靠近…' : '正在结算行动…' }}</p></div>
+                </section>
+            </div>
+        </transition>
     </div>
 </body>
 </html>
