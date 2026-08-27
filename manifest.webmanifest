@@ -1,0 +1,23 @@
+{
+  "id": "./",
+  "name": "宝可梦：秘境轨迹",
+  "short_name": "秘境轨迹",
+  "description": "在开放原野中探索、战斗并收服伙伴的 3D 网页冒险游戏。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#102c26",
+  "theme_color": "#102c26",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "assets/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

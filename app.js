@@ -39,7 +39,7 @@ const pokemonImage = pokemonOrSpecies => {
     const targetSpecies = pokemonOrSpecies?.speciesId ? getSpecies(pokemonOrSpecies.speciesId) : pokemonOrSpecies;
     if (!targetSpecies) return imageFallback;
     return targetSpecies.customImage
-        || `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${targetSpecies.id}.png`;
+        || `assets/pokemon/${targetSpecies.id}.png`;
 };
 
 const levelStats = (targetSpecies, level) => ({
@@ -126,6 +126,8 @@ const pokemonGameApp = createApp({
         const threeReady = ref(false);
         const battle3DReady = ref(false);
         const cameraMode = ref('third');
+        const canInstall = ref(false);
+        const isOnline = ref(navigator.onLine);
         let saveTimer = null;
         let toastTimer = null;
         let zoneTimer = null;
@@ -137,6 +139,7 @@ const pokemonGameApp = createApp({
         let movementFrame = null;
         let lastHeldMovementAt = 0;
         let virtualMovementTimer = null;
+        let deferredInstallPrompt = null;
 
         const currentMap = computed(() => maps[player.value.zone] || maps.town);
         const mapTiles = computed(() => currentMap.value.tiles.flatMap((row, y) => [...row].map((code, x) => ({ code, x, y, key: `${x}-${y}` }))));
@@ -1117,6 +1120,60 @@ const pokemonGameApp = createApp({
             stopVirtualMove();
         }
 
+        async function enterLandscape() {
+            let fullscreenGranted = Boolean(document.fullscreenElement);
+            try {
+                if (!fullscreenGranted && document.documentElement.requestFullscreen) {
+                    await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+                    fullscreenGranted = true;
+                }
+            } catch (error) {
+                console.info('浏览器未授予全屏权限:', error);
+            }
+
+            try {
+                if (window.screen.orientation?.lock) {
+                    await window.screen.orientation.lock('landscape');
+                }
+            } catch (error) {
+                console.info('浏览器未授予横屏锁定权限:', error);
+            }
+
+            if (window.matchMedia('(orientation: portrait)').matches) {
+                showToast(fullscreenGranted ? '请将手机旋转为横向。' : '请关闭竖屏锁定，并横向握持手机。', 3200);
+            }
+        }
+
+        function handleInstallPrompt(event) {
+            event.preventDefault();
+            deferredInstallPrompt = event;
+            canInstall.value = true;
+        }
+
+        async function installApp() {
+            if (!deferredInstallPrompt) {
+                showToast('可通过浏览器菜单将游戏添加到主屏幕。', 3200);
+                return;
+            }
+            deferredInstallPrompt.prompt();
+            const result = await deferredInstallPrompt.userChoice;
+            deferredInstallPrompt = null;
+            canInstall.value = false;
+            if (result.outcome === 'accepted') showToast('安装完成后可从桌面横屏启动。', 3000);
+        }
+
+        function updateConnectionStatus() {
+            isOnline.value = navigator.onLine;
+            if (!isOnline.value) showToast('网络已断开，正在使用离线缓存。', 2600);
+        }
+
+        function registerServiceWorker() {
+            if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+            navigator.serviceWorker.register('./service-worker.js').catch(error => {
+                console.warn('离线服务注册失败:', error);
+            });
+        }
+
         function startVirtualMove(forwardAmount, strafeAmount) {
             stopVirtualMove();
             moveRelative(forwardAmount, strafeAmount);
@@ -1132,7 +1189,11 @@ const pokemonGameApp = createApp({
             window.addEventListener('keydown', handleKeydown);
             window.addEventListener('keyup', handleKeyup);
             window.addEventListener('blur', clearHeldMovement);
+            window.addEventListener('online', updateConnectionStatus);
+            window.addEventListener('offline', updateConnectionStatus);
+            window.addEventListener('beforeinstallprompt', handleInstallPrompt);
             movementFrame = requestAnimationFrame(processHeldMovement);
+            registerServiceWorker();
             loadGame();
         });
 
@@ -1140,6 +1201,9 @@ const pokemonGameApp = createApp({
             window.removeEventListener('keydown', handleKeydown);
             window.removeEventListener('keyup', handleKeyup);
             window.removeEventListener('blur', clearHeldMovement);
+            window.removeEventListener('online', updateConnectionStatus);
+            window.removeEventListener('offline', updateConnectionStatus);
+            window.removeEventListener('beforeinstallprompt', handleInstallPrompt);
             cancelAnimationFrame(movementFrame);
             stopVirtualMove();
             window.clearTimeout(saveTimer);
@@ -1176,6 +1240,8 @@ const pokemonGameApp = createApp({
             threeReady,
             battle3DReady,
             cameraMode,
+            canInstall,
+            isOnline,
             currentMap,
             mapTiles,
             mapGridStyle,
@@ -1237,7 +1303,9 @@ const pokemonGameApp = createApp({
             inspectWild,
             handleImageError,
             cycleCamera,
-            resetCamera
+            resetCamera,
+            enterLandscape,
+            installApp
         };
     }
 });

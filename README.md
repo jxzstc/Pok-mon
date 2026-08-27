@@ -1,6 +1,10 @@
+https://jxzstc.github.io/Pok-mon/
+
 # 宝可梦：秘境轨迹
 
 一个可直接部署到 GitHub Pages 的 3D 宝可梦网页冒险游戏。无需后端与构建工具，打开页面即可游玩。
+
+> 在线游玩：[https://jxzstc.github.io/Pok-mon/](https://jxzstc.github.io/Pok-mon/)
 
 ## 游戏内容
 
@@ -30,6 +34,9 @@
 - 六只出战队伍、宝可梦收纳盒和领队切换
 - 遇见/收服图鉴、训练家任务和区域解锁
 - 浏览器本地自动存档与战败救援
+- 手机端竖屏旋转引导、全屏横屏请求与横屏专属 HUD
+- 可安装 PWA；首次在线加载成功后，核心游戏与已访问素材可离线使用
+- GitHub Actions 自动发布到 GitHub Pages
 
 ## 操作方式
 
@@ -50,13 +57,26 @@
 
 ## 本地运行
 
-项目使用 Vue 3 CDN 版本，不需要安装依赖。启动任意静态文件服务器：
+项目已内置固定版本的 Vue 3 与 Three.js，不需要安装依赖。启动任意静态文件服务器：
 
 ```bash
 python -m http.server 4173
 ```
 
 然后访问 `http://127.0.0.1:4173`。
+
+不要直接双击 `index.html`：浏览器的 PWA、离线缓存和部分跨域资源需要通过 HTTP 地址运行。
+
+## 发布到 GitHub Pages
+
+仓库已包含 `.github/workflows/deploy-pages.yml`。把本分支推送到 GitHub 后：
+
+1. 打开仓库的 **Settings → Pages**。
+2. 将 **Build and deployment → Source** 设为 **GitHub Actions**。
+3. 打开 **Actions**，等待 `Deploy game to GitHub Pages` 任务完成。
+4. 访问 `https://jxzstc.github.io/Pok-mon/`；之后每次推送都会自动更新。
+
+手机浏览器首次打开时请关闭竖屏锁定并横向握持。支持 Screen Orientation API 的浏览器可点击“进入全屏横屏”；安装到主屏幕后会按 PWA 清单直接以横屏全屏启动。
 
 ## 文件结构
 
@@ -65,6 +85,10 @@ python -m http.server 4173
 - `game-data.js`：物种、招式、属性克制、地图和遭遇池
 - `game-3d.js`：Three.js 地形生成、3D 相机、角色和战斗渲染
 - `app.js`：移动、战斗、捕捉、队伍、物品与存档逻辑
+- `manifest.webmanifest`：PWA 名称、图标、全屏与横屏设置
+- `service-worker.js`：核心文件与运行时素材离线缓存
+- `vendor/`：固定版本的 Vue、Three.js 及其 MIT 许可证
+- `.github/workflows/deploy-pages.yml`：GitHub Pages 自动发布流程
 - `xiaoli.jpg`：特别内容图片
 
-宝可梦绘图来自 [PokéAPI Sprites](https://github.com/PokeAPI/sprites)。
+宝可梦绘图来自 [PokéAPI Sprites](https://github.com/PokeAPI/sprites)，已放入 `assets/pokemon/`，避免游玩时依赖外部图片服务。

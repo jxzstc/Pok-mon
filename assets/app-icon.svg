@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="秘境轨迹图标">
+  <defs>
+    <linearGradient id="bg" x1="72" y1="32" x2="438" y2="476" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#245f4f"/>
+      <stop offset="1" stop-color="#081e19"/>
+    </linearGradient>
+    <linearGradient id="land" x1="256" y1="164" x2="256" y2="396" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9ed57e"/>
+      <stop offset="1" stop-color="#3f8d61"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#00120e" flood-opacity=".38"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <circle cx="256" cy="243" r="172" fill="none" stroke="#e9c878" stroke-opacity=".34" stroke-width="3"/>
+  <path d="M82 342c48-96 92-130 142-104 42 22 64-49 111-58 37-7 65 29 95 88v109H82Z" fill="url(#land)"/>
+  <path d="m122 295 82-126 42 68 50-91 99 164c-42-21-76-25-110-8-40 20-78 9-109-10-18-11-36-10-54 3Z" fill="#e7f1e2" fill-opacity=".92"/>
+  <path d="m204 169 18 30-21 10-11 22-22-9Z" fill="#fff"/>
+  <path d="m296 146 25 42-27-7-17 25-16-28Z" fill="#fff"/>
+  <g filter="url(#shadow)">
+    <circle cx="256" cy="294" r="82" fill="#f7faf4" stroke="#102c26" stroke-width="12"/>
+    <path d="M179 281a82 82 0 0 1 154 0Z" fill="#ef5b62"/>
+    <path d="M175 287h162" stroke="#102c26" stroke-width="14"/>
+    <circle cx="256" cy="287" r="27" fill="#f8fbf5" stroke="#102c26" stroke-width="11"/>
+    <circle cx="256" cy="287" r="9" fill="#e9c878"/>
+  </g>
+  <path d="M122 405h268" stroke="#e9c878" stroke-linecap="round" stroke-width="5"/>
+  <circle cx="107" cy="405" r="5" fill="#e9c878"/>
+  <circle cx="405" cy="405" r="5" fill="#e9c878"/>
+</svg>
