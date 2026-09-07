@@ -20,11 +20,13 @@
     <script src="vendor/three.min.js" defer></script>
     <script src="vendor/vue.global.prod.js" defer></script>
     <script src="game-data.js" defer></script>
+    <script src="game-save.js" defer></script>
     <script src="game-3d.js" defer></script>
     <script src="app.js" defer></script>
 </head>
 <body>
     <div id="app" v-cloak>
+        <input ref="importInput" type="file" accept=".json,application/json" hidden @change="previewImport" aria-label="选择冒险存档">
         <aside class="orientation-gate" role="dialog" aria-modal="true" aria-labelledby="orientation-title">
             <div class="orientation-aurora" aria-hidden="true"><i></i><i></i><i></i></div>
             <div class="orientation-device" aria-hidden="true"><span></span><i></i></div>
@@ -57,11 +59,12 @@
                     <span><strong>POKÉMON TRAILS</strong><small>宝可梦 · 秘境轨迹</small></span>
                 </div>
                 <div class="intro-header-actions">
+                    <button type="button" class="install-game-button" @click="importInput.click()">导入冒险存档</button>
                     <button v-if="canInstall" type="button" class="install-game-button" @click="installApp">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg>
                         安装游戏
                     </button>
-                    <span class="intro-version">WEB ADVENTURE · 2.0</span>
+                    <span class="intro-version">WEB ADVENTURE · 2.1</span>
                 </div>
             </header>
 
@@ -71,7 +74,7 @@
                     <h1>走进地图，<br><em>遇见未知伙伴</em></h1>
                     <p>在连接城镇、古木林地与镜月湖岸的开放原野中自由探索。野生宝可梦会直接生活在地图上，由你决定是否靠近、挑战和收服。</p>
                     <div class="feature-pills">
-                        <span>全屏开放世界</span><span>地图原地战斗</span><span>主动挑战捕捉</span><span>自动存档</span>
+                        <span>全屏开放世界</span><span>策略回合战斗</span><span>主动挑战捕捉</span><span>自动备份存档</span>
                     </div>
                 </div>
 
@@ -125,7 +128,8 @@
                 <span :class="['connection-indicator', { offline: !isOnline }]" :title="isOnline ? '在线资源可用' : '正在使用离线缓存'">
                     <i></i>{{ isOnline ? 'ONLINE' : 'OFFLINE' }}
                 </span>
-                <span class="save-indicator"><i></i>{{ saveStatus }}</span>
+                <button type="button" :class="['save-indicator', { 'save-failed': saveError }]" @click="openMenu('help')" :title="saveError || '管理存档和游戏设置'"><i></i>{{ saveStatus }}</button>
+                <button v-if="updateAvailable" type="button" class="update-game-button" @click="applyUpdate">保存并更新</button>
             </header>
 
             <div class="world-layout">
@@ -239,10 +243,11 @@
                         <div class="hud-card-heading"><span>当前目标</span><em :class="{ complete: questComplete }">{{ questComplete ? '完成' : '进行中' }}</em></div>
                         <div class="quest-main">
                             <span class="quest-icon"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg></span>
-                            <div><small>TRAINER MISSION</small><h3>收服五种宝可梦</h3><p>完成后证明你已经掌握探索与捕捉。</p></div>
+                            <div><small>TRAINER MISSION</small><h3>{{ currentQuest ? currentQuest.title : '秘境探索大师' }}</h3><p>{{ currentQuest ? `收服 ${currentQuest.target} 种伙伴，领取冒险补给。` : '全部收集任务已完成，继续完善图鉴吧！' }}</p></div>
                         </div>
-                        <div class="quest-progress"><span :style="{ width: (questProgress / 5 * 100) + '%' }"></span></div>
-                        <div class="quest-count"><span>{{ questProgress }} / 5</span><strong>{{ questComplete ? '训练家认证完成' : '继续前往高草丛' }}</strong></div>
+                        <div class="quest-progress"><span :style="{ width: (questProgress / (currentQuest?.target || 20) * 100) + '%' }"></span></div>
+                        <div class="quest-count"><span>{{ questProgress }} / {{ currentQuest?.target || 20 }}</span><strong>{{ questComplete ? (currentQuest ? '补给可以领取' : '认证完成') : '靠近野生伙伴，按 E 挑战' }}</strong></div>
+                        <button v-if="currentQuest && questComplete" type="button" class="quest-claim" @click="claimQuestReward">领取 {{ currentQuest.coins }} 金币与补给</button>
                     </section>
 
                     <section class="hud-card activity-card">
@@ -265,11 +270,12 @@
                 <button type="button" @click="openMenu('team')"><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m1-10h5m-2.5-2.5v5"/></svg><span>队伍</span></button>
                 <button type="button" @click="openMenu('dex')"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zM9 3v18m3-14h4m-4 4h4"/></svg><span>图鉴</span></button>
                 <button type="button" @click="openMenu('bag')"><svg viewBox="0 0 24 24"><path d="M6 8V6a6 6 0 0 1 12 0v2m2 0H4l1 13h14l1-13Z"/></svg><span>背包</span></button>
+                <button type="button" @click="openMenu('help')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 10h8M8 14h8M10 8v4m4 0v4"/></svg><span>设置</span></button>
             </nav>
         </div>
 
         <transition name="toast">
-            <div v-if="toast" class="game-toast"><span class="mini-brand-ball"><i></i></span><p>{{ toast }}</p></div>
+            <div v-if="toast" class="game-toast" role="status"><span class="mini-brand-ball"><i></i></span><p>{{ toast }}</p></div>
         </transition>
 
         <transition name="menu-fade">
@@ -326,9 +332,16 @@
                             <div><span>{{ caughtCount }}</span><small>收服</small></div>
                             <p>每个区域都有不同的生态。降低对手 HP 能显著提高捕捉成功率。</p>
                         </div>
+                        <div class="dex-filters">
+                            <label class="dex-search"><span>搜索图鉴</span><input v-model="dexSearch" type="search" placeholder="名称 / 英文 / 编号" maxlength="60"></label>
+                            <label><span>属性</span><select v-model="dexType"><option value="all">全部属性</option><option v-for="(name, type) in typeNames" :key="type" :value="type">{{ name }}</option></select></label>
+                            <label><span>收集进度</span><select v-model="dexStatus"><option value="all">全部状态</option><option value="caught">已收服</option><option value="seen">遇见未收服</option><option value="unknown">尚未发现</option></select></label>
+                        </div>
+                        <p class="dex-filter-count" role="status">显示 {{ filteredDexEntries.length }} / {{ dexEntries.length }} 种 · 未发现的伙伴仅可按编号查询</p>
                         <div class="dex-layout">
                             <div class="dex-list">
-                                <button v-for="entry in dexEntries" :key="entry.id" type="button" :class="{ locked: !seenIds.has(entry.id), caught: caughtIds.has(entry.id), active: selectedDexId === entry.id }" @click="selectDex(entry.id)">
+                                <div v-if="!filteredDexEntries.length" class="small-empty">没有匹配的伙伴。试试其他名称或筛选条件。</div>
+                                <button v-for="entry in filteredDexEntries" :key="entry.id" type="button" :class="{ locked: !seenIds.has(entry.id), caught: caughtIds.has(entry.id), active: selectedDexId === entry.id }" @click="selectDex(entry.id)">
                                     <span class="dex-list-number">#{{ formatId(entry.id) }}</span>
                                     <img v-if="seenIds.has(entry.id)" :src="pokemonImage(entry)" :alt="entry.name" @error="handleImageError">
                                     <span v-else class="dex-silhouette">?</span>
@@ -354,6 +367,10 @@
 
                     <div v-else-if="activeMenu === 'bag'" class="menu-content bag-menu">
                         <div class="wallet-card"><span>TRAINER WALLET</span><p><i>◆</i><strong>{{ coins }}</strong><small>金币</small></p></div>
+                        <section class="bag-quest">
+                            <div><small>TRAINER MISSION</small><h3>{{ currentQuest ? currentQuest.title : '秘境探索大师' }}</h3><p v-if="currentQuest">收服 {{ questProgress }} / {{ currentQuest.target }} 种 · 奖励 {{ currentQuest.coins }} 金币、{{ currentQuest.balls }} 个球、{{ currentQuest.potions }} 瓶伤药</p><p v-else>三项收集认证已完成。所有补给均已领取！</p></div>
+                            <button v-if="currentQuest" type="button" class="quest-claim" :disabled="!questComplete" @click="claimQuestReward">{{ questComplete ? '领取任务补给' : '继续收集伙伴' }}</button>
+                        </section>
                         <div class="inventory-grid">
                             <article class="item-card">
                                 <div class="item-art"><span class="bag-ball"><i></i></span></div>
@@ -374,58 +391,24 @@
                     </div>
 
                     <div v-else class="menu-content help-menu">
+                        <section class="adventure-settings">
+                            <div><small>YOUR ADVENTURE</small><h3>游戏设置</h3><p>根据设备调整画质，让探索更舒适。</p></div>
+                            <label><span>画面质量</span><select v-model="settings.quality"><option value="auto">自动 · 按设备适配</option><option value="low">流畅 · 节省电量</option><option value="high">精细 · 增强画质</option></select></label>
+                            <label class="motion-option"><input v-model="settings.reducedMotion" type="checkbox"><span>减少动态效果与镜头晃动</span></label>
+                        </section>
                         <div class="help-grid">
-                            <section><span class="help-number">01</span><h3>地图探索</h3><p>使用 WASD、方向键或虚拟方向键移动。高草丛会触发随机遭遇，光门连接不同区域。</p></section>
-                            <section><span class="help-number">02</span><h3>回合战斗</h3><p>招式威力、攻防、速度和属性克制都会影响结果。快捷键 1/2 可直接选择招式。</p></section>
-                            <section><span class="help-number">03</span><h3>捕捉伙伴</h3><p>先降低野生宝可梦的 HP，再按 B 或点击精灵球。稀有宝可梦需要更多耐心。</p></section>
-                            <section><span class="help-number">04</span><h3>恢复与存档</h3><p>走到红色屋顶的中心即可全队恢复。游戏会自动保存在当前浏览器中。</p></section>
+                            <section><span class="help-number">01</span><h3>地图探索</h3><p>使用 WASD、方向键或虚拟方向键移动。靠近可见的野生伙伴后，按 F 观察图鉴，按 E 主动挑战。收服 5 / 10 / 20 种可领取任务补给。</p></section>
+                            <section><span class="help-number">02</span><h3>回合战斗</h3><p>招式显示属性效果。按 1/2 攻击，按 Q 选择换人；主动换人会消耗本回合，对手随后攻击。倒下后替补自动上场。</p></section>
+                            <section><span class="help-number">03</span><h3>捕捉伙伴</h3><p>先降低对手 HP，再按 B 投球。界面显示当前捕捉概率，捕捉失败时对手会反击。按 P 用药、R 逃跑。</p></section>
+                            <section><span class="help-number">04</span><h3>恢复与存档</h3><p>走到红色屋顶中心即可全队恢复，并补足至少 3 个球。离开页面会保存最新进度，存档异常时尝试恢复上一次备份。</p></section>
                         </div>
-                        <div class="shortcut-panel"><span><kbd>WASD</kbd>移动</span><span><kbd>E</kbd>互动 / 战斗</span><span><kbd>F</kbd>观察图鉴</span><span><kbd>T</kbd>队伍</span><span><kbd>X</kbd>图鉴</span><span><kbd>B</kbd>背包 / 战斗捕捉</span><span><kbd>R</kbd>逃跑</span></div>
+                        <div class="shortcut-panel"><span><kbd>WASD</kbd>移动</span><span><kbd>E</kbd>互动 / 战斗</span><span><kbd>F</kbd>观察图鉴</span><span><kbd>T</kbd>队伍</span><span><kbd>X</kbd>图鉴</span><span><kbd>B</kbd>背包 / 捕捉</span><span><kbd>Q</kbd>战斗换人</span><span><kbd>Esc</kbd>设置 / 返回</span><span><kbd>Enter</kbd>结束战斗</span></div>
                         <div class="save-panel">
-                            <div><small>LOCAL SAVE</small><h3>本地冒险存档</h3><p>当前进度保存在这台设备的浏览器中。清除浏览器数据也会清除存档。</p></div>
-                            <button type="button" :class="{ danger: confirmReset }" @click="requestReset">{{ confirmReset ? '再次点击，确认重新开始' : '清除存档并重新开始' }}</button>
+                            <div><small>LOCAL SAVE</small><h3>本地冒险存档</h3><p>导出备份可迁移到其他设备。清除浏览器数据会同时清除本地存档与自动备份。</p><p v-if="saveError" class="save-error" role="alert">{{ saveError }}</p></div>
+                            <div class="save-actions"><button type="button" @click="exportSave">导出存档</button><button type="button" @click="importInput.click()">导入存档</button><button type="button" :class="{ danger: confirmReset }" @click="requestReset">{{ confirmReset ? '再次点击，确认重新开始' : '重新开始冒险' }}</button></div>
                         </div>
                     </div>
                 </section>
-            </div>
-        </transition>
-
-        <transition name="battle-fade">
-            <div v-if="false" class="field-battle-ui">
-                <section class="field-enemy-status">
-                    <div><small>WILD · {{ nearbyWild?.areaName || currentMap.name }}</small><h2>{{ battleWildSpecies.name }} <em>Lv.{{ battle.wild.level }}</em></h2></div>
-                    <div class="field-hp-row"><span>HP</span><div :class="['battle-hp-track', hpClass(battle.wild)]"><i :style="{ width: hpPercent(battle.wild) + '%' }"></i></div><strong>{{ battle.wild.currentHp }}/{{ battle.wild.maxHp }}</strong></div>
-                </section>
-
-                <section class="field-player-status">
-                    <img :src="pokemonImage(battlePlayerSpecies)" :alt="battlePlayerSpecies.name" @error="handleImageError">
-                    <div><small>当前伙伴</small><h3>{{ battlePlayerSpecies.name }} <em>Lv.{{ battlePokemon.level }}</em></h3><div class="field-hp-row"><span>HP</span><div :class="['battle-hp-track', hpClass(battlePokemon)]"><i :style="{ width: hpPercent(battlePokemon) + '%' }"></i></div><strong>{{ battlePokemon.currentHp }}/{{ battlePokemon.maxHp }}</strong></div></div>
-                </section>
-
-                <div class="field-battle-log"><span class="dialogue-ball"><i></i></span><p>{{ battleMessage }}</p><span v-if="battle.phase === 'busy' || battle.phase === 'intro'" class="thinking-dots"><i></i><i></i><i></i></span></div>
-
-                <section v-if="battle.phase === 'choice'" class="field-battle-actions">
-                    <div class="field-moves">
-                        <button v-for="(moveId, index) in battlePokemon.moves" :key="moveId" type="button" :style="{ '--move-color': typeColors[getMove(moveId).type] }" @click="useMove(moveId)">
-                            <kbd>{{ index + 1 }}</kbd><span><small>{{ typeNames[getMove(moveId).type] }} · {{ getMove(moveId).power }}</small><strong>{{ getMove(moveId).name }}</strong></span>
-                        </button>
-                    </div>
-                    <div class="field-utilities">
-                        <button type="button" @click="throwBall" :disabled="inventory.balls <= 0"><span class="action-ball"><i></i></span><small>B</small><strong>捕捉 {{ inventory.balls }}</strong></button>
-                        <button type="button" @click="useBattlePotion" :disabled="inventory.potions <= 0 || battlePokemon.currentHp >= battlePokemon.maxHp"><span class="action-potion">＋</span><small>P</small><strong>伤药 {{ inventory.potions }}</strong></button>
-                        <button type="button" @click="attemptFlee"><span class="action-run">➜</span><small>R</small><strong>离开</strong></button>
-                    </div>
-                </section>
-
-                <section v-else-if="['victory', 'caught', 'fled', 'lost'].includes(battle.phase)" :class="['field-battle-result', `result--${battle.phase}`]">
-                    <small>{{ battle.phase === 'victory' ? 'BATTLE WON' : battle.phase === 'caught' ? 'NEW PARTNER' : battle.phase === 'lost' ? 'TEAM EXHAUSTED' : 'BATTLE ENDED' }}</small>
-                    <h2>{{ battle.phase === 'victory' ? '战斗胜利' : battle.phase === 'caught' ? `成功收服${battleWildSpecies.name}` : battle.phase === 'lost' ? '伙伴们需要休息' : '安全离开了战斗' }}</h2>
-                    <p v-if="battle.phase === 'victory'">经验 +{{ battle.rewardExp }} · 金币 +{{ battle.rewardCoins }}</p>
-                    <p v-else-if="battle.phase === 'caught'">已加入{{ battle.captureDestination }} · 金币 +{{ battle.rewardCoins }}</p>
-                    <button type="button" @click="finishBattle">{{ battle.phase === 'lost' ? '返回中心' : '继续探索' }}<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
-                </section>
-
-                <div v-if="battle.captureState && battle.captureState !== 'break'" :class="['field-capture-indicator', battle.captureState]"><span class="action-ball"><i></i></span><small>{{ battle.captureState === 'caught' ? '收服成功' : '精灵球正在摇晃…' }}</small></div>
             </div>
         </transition>
 
@@ -434,7 +417,7 @@
                 <div class="battle-vignette"></div>
                 <header class="battle-header">
                     <div class="game-brand game-brand--battle"><span class="brand-ball"><span></span></span><span><strong>WILD ENCOUNTER</strong><small>{{ currentMap.name }}</small></span></div>
-                    <span>TURN-BASED BATTLE</span>
+                    <span>捕捉概率 {{ Math.round(captureChance * 100) }}% · {{ caughtIds.has(battle.wild.speciesId) ? '已收服物种' : '尚未收服' }}</span>
                 </header>
 
                 <main class="battle-field">
@@ -464,22 +447,30 @@
                 <section class="battle-console">
                     <div class="battle-dialogue">
                         <span class="dialogue-ball"><i></i></span>
-                        <div><small>BATTLE LOG</small><p>{{ battleMessage }}</p></div>
+                        <div aria-live="polite"><small>BATTLE LOG</small><p>{{ battleMessage }}</p></div>
                         <span v-if="battle.phase === 'busy' || battle.phase === 'intro'" class="thinking-dots"><i></i><i></i><i></i></span>
                     </div>
 
-                    <div v-if="battle.phase === 'choice'" class="battle-actions">
+                    <div v-if="battle.phase === 'choice' && showBattleParty" class="battle-party-picker">
+                        <div class="battle-party-heading"><strong>选择上场伙伴</strong><small>换人后对手将攻击</small><button type="button" @click="showBattleParty = false">返回 · Q</button></div>
+                        <div class="battle-party-list">
+                            <button v-for="(pokemon, index) in availableBattleParty" :key="pokemon.uid" type="button" @click="switchBattlePokemon(pokemon.uid)"><kbd>{{ index + 1 }}</kbd><img :src="pokemonImage(getSpecies(pokemon.speciesId))" :alt="getSpecies(pokemon.speciesId).name" @error="handleImageError"><span><strong>{{ getSpecies(pokemon.speciesId).name }}</strong><small>Lv.{{ pokemon.level }} · HP {{ pokemon.currentHp }}/{{ pokemon.maxHp }}</small></span></button>
+                            <p v-if="!availableBattleParty.length">没有其他可出战伙伴，先收服更多伙伴吧。</p>
+                        </div>
+                    </div>
+                    <div v-else-if="battle.phase === 'choice'" class="battle-actions">
                         <div class="move-actions">
                             <button v-for="(moveId, index) in battlePokemon.moves" :key="moveId" type="button" :style="{ '--move-color': typeColors[getMove(moveId).type] }" @click="useMove(moveId)">
                                 <span class="move-key">{{ index + 1 }}</span>
-                                <span><small>{{ typeNames[getMove(moveId).type] }} · 威力 {{ getMove(moveId).power }}</small><strong>{{ getMove(moveId).name }}</strong></span>
+                                <span><small>{{ typeNames[getMove(moveId).type] }} · 威力 {{ getMove(moveId).power }}</small><strong>{{ getMove(moveId).name }}</strong><em :class="['move-effectiveness', { strong: moveEffectiveness(moveId) > 1, weak: moveEffectiveness(moveId) < 1 }]">{{ moveEffectLabel(moveId) }}</em></span>
                                 <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
                             </button>
                         </div>
                         <div class="utility-actions">
-                            <button type="button" class="capture-action" @click="throwBall" :disabled="inventory.balls <= 0"><span class="action-ball"><i></i></span><span><strong>捕捉</strong><small>B · 剩余 {{ inventory.balls }}</small></span></button>
+                            <button type="button" class="capture-action" @click="throwBall" :disabled="inventory.balls <= 0"><span class="action-ball"><i></i></span><span><strong>捕捉 {{ Math.round(captureChance * 100) }}%</strong><small>B · 剩余 {{ inventory.balls }}</small></span></button>
                             <button type="button" @click="useBattlePotion" :disabled="inventory.potions <= 0 || battlePokemon.currentHp >= battlePokemon.maxHp"><span class="action-potion">＋</span><span><strong>伤药</strong><small>P · 剩余 {{ inventory.potions }}</small></span></button>
                             <button type="button" @click="attemptFlee"><span class="action-run">➜</span><span><strong>逃跑</strong><small>R · 成功率受速度影响</small></span></button>
+                            <button type="button" @click="showBattleParty = true" :disabled="!availableBattleParty.length"><span class="action-run">⇄</span><span><strong>换人</strong><small>Q · 消耗一回合</small></span></button>
                         </div>
                     </div>
 
@@ -498,6 +489,14 @@
                 </section>
             </div>
         </transition>
+        <div v-if="pendingImport" class="import-backdrop">
+            <section class="import-dialog" role="dialog" aria-modal="true" aria-labelledby="import-title">
+                <small>CONTINUE YOUR JOURNEY</small><h2 id="import-title">恢复这段冒险？</h2>
+                <p>队伍 {{ pendingImport.party.length }} 只 · 已收服 {{ pendingImport.caughtIds.length }} 种 · {{ pendingImport.coins }} 金币</p>
+                <p>确认后将替换当前进度。建议先导出当前存档。</p>
+                <div><button type="button" @click="pendingImport = null">取消</button><button v-if="party.length" type="button" @click="exportSave">先导出当前存档</button><button type="button" class="confirm-import" @click="confirmImport">确认导入</button></div>
+            </section>
+        </div>
     </div>
 </body>
 </html>

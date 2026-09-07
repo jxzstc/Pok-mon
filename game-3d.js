@@ -29,18 +29,145 @@
         steel: 0xc8d8e0, fairy: 0xff8ac8
     };
 
-    const disposeObject = root => {
+    const disposeObject = (root, extraMaterials = [], extraTextures = []) => {
+        const geometries = new Set();
+        const materials = new Set(extraMaterials.filter(Boolean));
+        const textures = new Set(extraTextures.filter(Boolean));
         root.traverse(object => {
-            if (object.geometry) object.geometry.dispose();
+            object.userData.disposed = true;
+            if (object.geometry && !object.isSprite) geometries.add(object.geometry);
             if (object.material) {
-                const materials = Array.isArray(object.material) ? object.material : [object.material];
-                materials.forEach(material => {
-                    if (material.map) material.map.dispose();
-                    material.dispose();
+                const entries = Array.isArray(object.material) ? object.material : [object.material];
+                entries.forEach(material => materials.add(material));
+            }
+            // InstancedMesh owns GPU buffers in addition to its geometry.
+            if (object.isInstancedMesh) object.dispose();
+            if (object.shadow) object.shadow.dispose();
+        });
+        materials.forEach(material => {
+            Object.values(material).forEach(value => {
+                if (value?.isTexture) textures.add(value);
+            });
+            material.dispose();
+        });
+        geometries.forEach(geometry => geometry.dispose());
+        textures.forEach(texture => texture.dispose());
+    };
+
+    class PokemonSceneRenderer {
+        constructor(canvas) {
+            if (!canvas) throw new Error('3D canvas is missing');
+            this.canvas = canvas;
+            this.destroyed = false;
+            this.active = true;
+            this.inViewport = true;
+            this.frame = null;
+            this.lastRenderAt = null;
+            this.animationTime = 0;
+            this.deltaSeconds = 1 / 60;
+            this.reducedMotionOverride = null;
+        }
+
+        startRendering() {
+            this.animate = this.animate.bind(this);
+            this.renderingStarted = true;
+            this.motionPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+            this.onMotionPreferenceChange = () => {
+                if (this.reducedMotionOverride === null) this.reducedMotion = !!this.motionPreference?.matches;
+            };
+            this.onMotionPreferenceChange();
+            this.motionPreference?.addEventListener?.('change', this.onMotionPreferenceChange);
+            this.onVisibilityChange = () => this.syncRendering();
+            document.addEventListener('visibilitychange', this.onVisibilityChange);
+            if (window.IntersectionObserver) {
+                this.intersectionObserver = new IntersectionObserver(entries => {
+                    this.inViewport = entries.some(entry => entry.isIntersecting);
+                    this.syncRendering();
+                });
+                this.intersectionObserver.observe(this.canvas);
+            }
+            this.setQuality('auto');
+            this.syncRendering();
+        }
+
+        canRender() {
+            return !this.destroyed && this.active && !document.hidden && this.inViewport
+                && this.canvas.clientWidth > 0 && this.canvas.clientHeight > 0;
+        }
+
+        syncRendering() {
+            if (this.canRender()) {
+                if (this.frame === null) {
+                    this.lastRenderAt = null;
+                    this.lastAnimationAt = null;
+                    this.frame = requestAnimationFrame(this.animate);
+                }
+            } else {
+                if (this.frame !== null) cancelAnimationFrame(this.frame);
+                this.frame = null;
+                this.lastRenderAt = null;
+                this.lastAnimationAt = null;
+            }
+        }
+
+        setActive(active) {
+            this.active = !!active;
+            if (!this.active && document.pointerLockElement === this.canvas) document.exitPointerLock?.();
+            this.syncRendering();
+        }
+
+        setQuality(quality = 'auto') {
+            this.quality = ['auto', 'low', 'high'].includes(quality) ? quality : 'auto';
+            const constrained = (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)
+                || (navigator.deviceMemory && navigator.deviceMemory <= 4)
+                || window.matchMedia?.('(pointer: coarse)').matches;
+            this.effectiveQuality = this.quality === 'auto' ? (constrained ? 'low' : 'high') : this.quality;
+            const low = this.effectiveQuality === 'low';
+            this.frameInterval = 1000 / (low ? 30 : 60);
+            this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1 : 1.65));
+            if (this.renderer.shadowMap.enabled !== !low) {
+                this.renderer.shadowMap.enabled = !low;
+                this.scene.traverse(object => {
+                    const materials = Array.isArray(object.material) ? object.material : [object.material];
+                    materials.forEach(material => { if (material) material.needsUpdate = true; });
                 });
             }
-        });
-    };
+            this.resize();
+            return this.effectiveQuality;
+        }
+
+        setReducedMotion(enabled) {
+            this.reducedMotionOverride = enabled == null ? null : !!enabled;
+            this.reducedMotion = this.reducedMotionOverride ?? !!this.motionPreference?.matches;
+        }
+
+        beginFrame(now = performance.now()) {
+            this.frame = null;
+            if (!this.canRender()) return false;
+            this.frame = requestAnimationFrame(this.animate);
+            const elapsed = this.lastRenderAt === null ? this.frameInterval : now - this.lastRenderAt;
+            if (elapsed < this.frameInterval - 0.5) return false;
+            this.deltaSeconds = Math.min(0.1, this.lastAnimationAt == null ? this.frameInterval / 1000 : (now - this.lastAnimationAt) / 1000);
+            this.animationTime += this.deltaSeconds;
+            this.lastRenderAt = elapsed < this.frameInterval ? now : now - (elapsed % this.frameInterval);
+            this.lastAnimationAt = now;
+            return true;
+        }
+
+        smoothing(amount) {
+            return 1 - Math.pow(1 - amount, this.deltaSeconds * 60);
+        }
+
+        stopRendering() {
+            this.destroyed = true;
+            if (this.frame !== null) cancelAnimationFrame(this.frame);
+            this.frame = null;
+            this.resizeObserver?.disconnect();
+            this.intersectionObserver?.disconnect();
+            document.removeEventListener('visibilitychange', this.onVisibilityChange);
+            this.motionPreference?.removeEventListener?.('change', this.onMotionPreferenceChange);
+        }
+    }
 
     const roundedBox = (width, height, depth, color, roughness = 0.82) => {
         const mesh = new T.Mesh(
@@ -52,10 +179,9 @@
         return mesh;
     };
 
-    class PokemonWorld3D {
+    class PokemonWorld3D extends PokemonSceneRenderer {
         constructor(canvas) {
-            if (!canvas) throw new Error('3D canvas is missing');
-            this.canvas = canvas;
+            super(canvas);
             this.renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
             this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
             this.renderer.shadowMap.enabled = true;
@@ -68,12 +194,14 @@
             this.camera = new T.PerspectiveCamera(38, 1, 0.1, 200);
             this.root = new T.Group();
             this.scene.add(this.root);
-            this.clock = new T.Clock();
             this.map = null;
             this.player = null;
             this.playerTarget = new T.Vector3();
             this.playerMovement = null;
             this.cameraTarget = new T.Vector3();
+            this.cameraScratch = Array.from({ length: 6 }, () => new T.Vector3());
+            this.sunOffset = new T.Vector3(-9, 15, 8);
+            this.attackDirection = new T.Vector3();
             this.theta = Math.PI + 0.55;
             this.phi = 0.46;
             this.lookPitch = 0;
@@ -90,10 +218,6 @@
             this.wildObjects = new Map();
             this.battleState = null;
             this.fieldAttack = null;
-            this.playerMovement = null;
-            this.treeInstanceData = [];
-            this.grassInstanceData = [];
-            this.flowerInstanceData = [];
             this.pointer = null;
             this.destroyed = false;
 
@@ -102,8 +226,7 @@
             this.resizeObserver = new ResizeObserver(() => this.resize());
             this.resizeObserver.observe(canvas);
             this.resize();
-            this.animate = this.animate.bind(this);
-            this.frame = requestAnimationFrame(this.animate);
+            this.startRendering();
         }
 
         addLights() {
@@ -191,6 +314,7 @@
             }
             this.camera.aspect = width / height;
             this.camera.updateProjectionMatrix();
+            if (this.renderingStarted) this.syncRendering();
         }
 
         worldPosition(x, y) {
@@ -214,7 +338,7 @@
 
         loadMap(map, player) {
             if (!map) return;
-            disposeObject(this.root);
+            disposeObject(this.root, [this.waterMaterial], [this.pathTexture]);
             this.scene.remove(this.root);
             this.root = new T.Group();
             this.scene.add(this.root);
@@ -223,6 +347,11 @@
             this.wildObjects = new Map();
             this.battleState = null;
             this.fieldAttack = null;
+            this.playerMovement = null;
+            this.treeInstanceData = [];
+            this.grassInstanceData = [];
+            this.flowerInstanceData = [];
+            this.pathInstanceData = [];
             this.map = map;
             const palette = THEME[map.theme] || THEME.meadow;
             this.waterMaterial = this.createWaterMaterial(palette);
@@ -234,6 +363,7 @@
             this.buildEnvironment(palette);
             this.buildMapBase(palette);
             map.tiles.forEach((row, y) => [...row].forEach((code, x) => this.buildTile(code, x, y, palette)));
+            this.commitPathInstances(palette);
             this.commitVegetationInstances(palette);
             this.createPlayer(player);
             this.resetCamera();
@@ -446,22 +576,8 @@
 
         buildTile(code, x, y, palette) {
             const position = this.worldPosition(x, y);
-            let color = ((x + y) % 2 ? palette.groundAlt : palette.ground);
-            let height = 0.16;
-            if (code === '.' || code === 'S' || code === 'H' || code === 'P') color = palette.path;
-            if (code === 'W') {
-                color = palette.water;
-                height = 0.08;
-            }
-
             if (code === '.' || code === 'S' || code === 'H' || code === 'P') {
-                const tile = roundedBox(1.01, height, 1.01, color, 0.96);
-                tile.position.copy(position);
-                tile.position.y = position.y + 0.04;
-                tile.receiveShadow = true;
-                tile.material.map = this.pathTexture;
-                tile.material.needsUpdate = true;
-                this.root.add(tile);
+                this.pathInstanceData.push(position.clone());
             }
 
             if (code === 'T') this.createTree(position, palette, (x * 17 + y * 11) % 9);
@@ -543,6 +659,27 @@
             geometry.setIndex(indices);
             geometry.computeVertexNormals();
             return geometry;
+        }
+
+        commitPathInstances(palette) {
+            if (!this.pathInstanceData.length) return;
+            const mesh = new T.InstancedMesh(
+                new T.BoxGeometry(1.01, 0.16, 1.01),
+                new T.MeshStandardMaterial({ color: palette.path, roughness: 0.96, map: this.pathTexture }),
+                this.pathInstanceData.length
+            );
+            const dummy = new T.Object3D();
+            this.pathInstanceData.forEach((position, index) => {
+                dummy.position.copy(position);
+                dummy.position.y += 0.04;
+                dummy.updateMatrix();
+                mesh.setMatrixAt(index, dummy.matrix);
+            });
+            mesh.instanceMatrix.needsUpdate = true;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            mesh.computeBoundingSphere();
+            this.root.add(mesh);
         }
 
         commitVegetationInstances(palette) {
@@ -784,6 +921,10 @@
             const loader = new T.TextureLoader();
             loader.setCrossOrigin('anonymous');
             loader.load(url, texture => {
+                if (this.destroyed || group.userData.disposed) {
+                    texture.dispose();
+                    return;
+                }
                 texture.colorSpace = T.SRGBColorSpace;
                 const aspect = texture.image.width / texture.image.height;
                 const material = new T.SpriteMaterial({ map: texture, transparent: true, alphaTest: 0.02, depthWrite: false });
@@ -798,13 +939,24 @@
         }
 
         setWildSpawns(spawns, imageResolver) {
-            this.wildObjects.forEach(group => {
-                this.root.remove(group);
-                disposeObject(group);
+            const activeSpawns = spawns.filter(spawn => spawn.active);
+            const activeIds = new Set(activeSpawns.map(spawn => spawn.id));
+            this.wildObjects.forEach((group, id) => {
+                if (!activeIds.has(id)) this.removeWildSpawn(id);
             });
-            this.wildObjects.clear();
-            spawns.filter(spawn => spawn.active).forEach(spawn => {
-                const group = this.createPokemonBillboard(imageResolver(spawn.speciesId), 1.18);
+            activeSpawns.forEach(spawn => {
+                const imageUrl = imageResolver(spawn.speciesId);
+                let group = this.wildObjects.get(spawn.id);
+                if (group && group.userData.imageUrl !== imageUrl) {
+                    this.removeWildSpawn(spawn.id);
+                    group = null;
+                }
+                if (!group) {
+                    group = this.createPokemonBillboard(imageUrl, 1.18);
+                    group.userData.imageUrl = imageUrl;
+                    this.wildObjects.set(spawn.id, group);
+                    this.root.add(group);
+                }
                 const position = this.worldPosition(spawn.x, spawn.y);
                 const habitatHeight = spawn.habitat === 'air' ? 1.1 : spawn.habitat === 'water' ? 0.2 : 0.12;
                 group.position.set(position.x, position.y + habitatHeight, position.z);
@@ -815,8 +967,6 @@
                 if (group.children[0]?.material) {
                     group.children[0].material.opacity = spawn.habitat === 'air' ? 0.12 : spawn.habitat === 'water' ? 0.16 : 0.24;
                 }
-                this.wildObjects.set(spawn.id, group);
-                this.root.add(group);
             });
         }
 
@@ -949,22 +1099,23 @@
 
         updateCamera() {
             if (!this.map) return;
-            const overviewTarget = new T.Vector3(0, 0.2, 0);
-            const playerPosition = this.player ? this.player.position.clone() : overviewTarget;
-            const forwardDirection = new T.Vector3(-Math.sin(this.theta), 0, -Math.cos(this.theta));
+            const [overviewTarget, playerPosition, forwardDirection, target, desired, direction] = this.cameraScratch;
+            overviewTarget.set(0, 0.2, 0);
+            playerPosition.copy(this.player ? this.player.position : overviewTarget);
+            forwardDirection.set(-Math.sin(this.theta), 0, -Math.cos(this.theta));
             const desiredFov = this.cameraMode === 'first' ? 68 : this.cameraMode === 'third' ? 54 : 38;
             if (this.cameraMode === 'battle' && this.battleState) {
                 const playerPosition = this.battleState.playerPokemon.position;
                 const wildPosition = this.battleState.wildGroup.position;
-                const midpoint = playerPosition.clone().add(wildPosition).multiplyScalar(0.5);
+                const midpoint = target.copy(playerPosition).add(wildPosition).multiplyScalar(0.5);
                 midpoint.y = 0.72;
-                const line = wildPosition.clone().sub(playerPosition).setY(0).normalize();
-                const side = new T.Vector3(-line.z, 0, line.x);
+                const line = direction.copy(wildPosition).sub(playerPosition).setY(0).normalize();
+                const side = forwardDirection.set(-line.z, 0, line.x);
                 const compactBattleView = this.camera.aspect < 0.82;
-                const desired = midpoint.clone().add(side.multiplyScalar(compactBattleView ? 10 : 4.7));
+                desired.copy(midpoint).addScaledVector(side, compactBattleView ? 10 : 4.7);
                 desired.y = compactBattleView ? 4.35 : 3.15;
-                this.camera.position.lerp(desired, 0.18);
-                this.cameraTarget.lerp(midpoint, 0.22);
+                this.camera.position.lerp(desired, this.smoothing(0.18));
+                this.cameraTarget.lerp(midpoint, this.smoothing(0.22));
                 this.camera.lookAt(this.cameraTarget);
                 if (this.player) this.player.visible = true;
                 const battleFov = compactBattleView ? 52 : 46;
@@ -981,62 +1132,62 @@
 
             if (this.cameraMode === 'first') {
                 if (this.player) this.player.visible = false;
-                const eye = playerPosition.clone();
+                const eye = target.copy(playerPosition);
                 eye.y += 0.88;
                 const horizontal = Math.cos(this.lookPitch);
-                const lookDirection = new T.Vector3(
+                const lookDirection = direction.set(
                     forwardDirection.x * horizontal,
                     Math.sin(this.lookPitch),
                     forwardDirection.z * horizontal
                 );
-                this.camera.position.lerp(eye, 0.48);
-                this.camera.lookAt(eye.clone().add(lookDirection.multiplyScalar(4)));
+                this.camera.position.lerp(eye, this.smoothing(0.48));
+                this.camera.lookAt(desired.copy(eye).addScaledVector(lookDirection, 4));
                 return;
             }
 
             if (this.player) this.player.visible = true;
             if (this.cameraMode === 'third') {
-                const followTarget = playerPosition.clone();
+                const followTarget = target.copy(playerPosition);
                 followTarget.y += 0.67;
-                this.cameraTarget.lerp(followTarget, 0.24);
+                this.cameraTarget.lerp(followTarget, this.smoothing(0.24));
                 const distance = T.MathUtils.clamp(4.1 + this.zoomOffset, 2.7, 7.8);
                 const horizontal = Math.cos(this.phi) * distance;
-                const desired = new T.Vector3(
+                desired.set(
                     this.cameraTarget.x + Math.sin(this.theta) * horizontal,
                     this.cameraTarget.y + Math.sin(this.phi) * distance,
                     this.cameraTarget.z + Math.cos(this.theta) * horizontal
                 );
-                this.camera.position.lerp(desired, 0.2);
-                const lookTarget = this.cameraTarget.clone().add(forwardDirection.multiplyScalar(0.85));
+                this.camera.position.lerp(desired, this.smoothing(0.2));
+                const lookTarget = target.copy(this.cameraTarget).addScaledVector(forwardDirection, 0.85);
                 lookTarget.y += 0.05;
                 this.camera.lookAt(lookTarget);
                 return;
             }
 
-            this.cameraTarget.lerp(overviewTarget, 0.08);
+            this.cameraTarget.lerp(overviewTarget, this.smoothing(0.08));
             const mapSize = Math.max(this.map.width, this.map.tiles.length);
             const baseDistance = mapSize * 1.13;
             const distance = T.MathUtils.clamp(baseDistance + this.zoomOffset, 5.2, Math.max(23, mapSize * 1.35));
             const horizontal = Math.cos(this.phi) * distance;
-            const desired = new T.Vector3(
+            desired.set(
                 this.cameraTarget.x + Math.sin(this.theta) * horizontal,
                 this.cameraTarget.y + Math.sin(this.phi) * distance,
                 this.cameraTarget.z + Math.cos(this.theta) * horizontal
             );
-            this.camera.position.lerp(desired, 0.09);
+            this.camera.position.lerp(desired, this.smoothing(0.09));
             this.camera.lookAt(this.cameraTarget);
         }
 
-        animate() {
-            if (this.destroyed) return;
-            const elapsed = this.clock.getElapsedTime();
+        animate(now) {
+            if (!this.beginFrame(now)) return;
+            const elapsed = this.reducedMotion ? 0 : this.animationTime;
             if (this.waterMaterial?.uniforms?.uTime) this.waterMaterial.uniforms.uTime.value = elapsed;
             this.clouds.forEach((cloud, index) => {
                 cloud.position.x = cloud.userData.startX + ((elapsed * cloud.userData.speed + index * 2) % cloud.userData.span);
                 if (cloud.position.x > cloud.userData.span / 2) cloud.position.x -= cloud.userData.span;
             });
             if (this.player && this.sun && this.sunTarget) {
-                this.sun.position.copy(this.player.position).add(new T.Vector3(-9, 15, 8));
+                this.sun.position.copy(this.player.position).add(this.sunOffset);
                 this.sunTarget.position.copy(this.player.position);
                 this.sunTarget.updateMatrixWorld();
             }
@@ -1045,7 +1196,7 @@
                     const progress = Math.min(1, (performance.now() - this.playerMovement.startedAt) / this.playerMovement.duration);
                     const eased = progress * progress * (3 - 2 * progress);
                     this.player.position.lerpVectors(this.playerMovement.from, this.playerMovement.to, eased);
-                    this.player.position.y += Math.sin(progress * Math.PI) * 0.07;
+                    if (!this.reducedMotion) this.player.position.y += Math.sin(progress * Math.PI) * 0.07;
                     if (progress >= 1) this.playerMovement = null;
                 } else {
                     this.player.position.y = this.playerTarget.y + Math.sin(elapsed * 2.6) * 0.015;
@@ -1088,8 +1239,8 @@
             if (this.fieldAttack) {
                 const animation = this.fieldAttack;
                 const progress = Math.min(1, (performance.now() - animation.start) / animation.duration);
-                const lunge = Math.sin(progress * Math.PI) * 0.68;
-                const direction = animation.target.position.clone().sub(animation.origin).setY(0).normalize();
+                const lunge = this.reducedMotion ? 0 : Math.sin(progress * Math.PI) * 0.68;
+                const direction = this.attackDirection.copy(animation.target.position).sub(animation.origin).setY(0).normalize();
                 animation.attacker.position.copy(animation.origin).add(direction.multiplyScalar(lunge));
                 if (progress >= 1) {
                     animation.attacker.position.copy(animation.origin);
@@ -1098,13 +1249,11 @@
             }
             this.updateCamera();
             this.renderer.render(this.scene, this.camera);
-            this.frame = requestAnimationFrame(this.animate);
         }
 
         destroy() {
-            this.destroyed = true;
-            cancelAnimationFrame(this.frame);
-            this.resizeObserver?.disconnect();
+            if (this.destroyed) return;
+            this.stopRendering();
             this.canvas.removeEventListener('pointerdown', this.onPointerDown);
             this.canvas.removeEventListener('pointermove', this.onPointerMove);
             this.canvas.removeEventListener('pointerup', this.onPointerUp);
@@ -1113,15 +1262,14 @@
             document.removeEventListener('mousemove', this.onLockedMouseMove);
             document.removeEventListener('pointerlockchange', this.onPointerLockChange);
             if (document.pointerLockElement === this.canvas) document.exitPointerLock?.();
-            disposeObject(this.scene);
+            disposeObject(this.scene, [this.waterMaterial], [this.pathTexture]);
             this.renderer.dispose();
         }
     }
 
-    class PokemonBattle3D {
-        constructor(canvas, options) {
-            if (!canvas) throw new Error('Battle canvas is missing');
-            this.canvas = canvas;
+    class PokemonBattle3D extends PokemonSceneRenderer {
+        constructor(canvas, options = {}) {
+            super(canvas);
             this.options = options;
             this.renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
             this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.55));
@@ -1133,7 +1281,9 @@
             this.camera = new T.PerspectiveCamera(38, 1, 0.1, 60);
             this.camera.position.set(0, 4.3, 10.5);
             this.camera.lookAt(0, 1.35, 0);
-            this.clock = new T.Clock();
+            this.attackDirection = new T.Vector3();
+            this.textureRequests = { player: 0, wild: 0 };
+            this.wildVisible = true;
             this.playerSprite = null;
             this.wildSprite = null;
             this.attackAnimation = null;
@@ -1151,8 +1301,7 @@
             this.resizeObserver = new ResizeObserver(() => this.resize());
             this.resizeObserver.observe(canvas);
             this.resize();
-            this.animate = this.animate.bind(this);
-            this.frame = requestAnimationFrame(this.animate);
+            this.startRendering();
         }
 
         buildArena(themeName) {
@@ -1205,26 +1354,40 @@
         }
 
         loadPokemon(kind, url) {
+            const requestId = ++this.textureRequests[kind];
             const loader = new T.TextureLoader();
             loader.setCrossOrigin('anonymous');
             loader.load(url, texture => {
+                if (this.destroyed || requestId !== this.textureRequests[kind]) {
+                    texture.dispose();
+                    return;
+                }
                 texture.colorSpace = T.SRGBColorSpace;
                 const aspect = texture.image.width / texture.image.height;
                 const height = kind === 'player' ? 3.8 : 3.35;
                 const material = new T.MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.025, side: T.DoubleSide, depthWrite: false });
                 const plane = new T.Mesh(new T.PlaneGeometry(height * aspect, height), material);
+                const previous = kind === 'player' ? this.playerSprite : this.wildSprite;
+                if (previous) {
+                    if (this.attackAnimation?.sprite === previous) this.attackAnimation = null;
+                    this.scene.remove(previous);
+                    disposeObject(previous);
+                }
                 if (kind === 'player') {
                     plane.position.set(-2.75, 1.85, 1.35);
                     plane.scale.x = -1;
                     this.playerSprite = plane;
                 } else {
                     plane.position.set(2.55, 1.75, -0.5);
+                    plane.visible = this.wildVisible;
                     this.wildSprite = plane;
                 }
                 plane.userData.basePosition = plane.position.clone();
                 this.scene.add(plane);
-                this.readyCount += 1;
-                if (this.readyCount === 2) this.options.onReady?.();
+                if (!this.readyCount && this.playerSprite && this.wildSprite) {
+                    this.readyCount = 2;
+                    this.options.onReady?.();
+                }
             }, undefined, () => {
                 // Keep the HTML artwork fallback visible if a texture cannot be loaded.
             });
@@ -1233,7 +1396,9 @@
         resize() {
             const width = Math.max(1, this.canvas.clientWidth);
             const height = Math.max(1, this.canvas.clientHeight);
-            this.renderer.setSize(width, height, false);
+            if (this.canvas.width !== Math.round(width * this.renderer.getPixelRatio()) || this.canvas.height !== Math.round(height * this.renderer.getPixelRatio())) {
+                this.renderer.setSize(width, height, false);
+            }
             this.camera.aspect = width / height;
             const compactView = this.camera.aspect < 1.15;
             this.camera.fov = compactView ? 45 : 38;
@@ -1241,6 +1406,7 @@
             this.baseCameraPosition.copy(this.camera.position);
             this.camera.lookAt(0, 1.35, 0);
             this.camera.updateProjectionMatrix();
+            if (this.renderingStarted) this.syncRendering();
         }
 
         playAttack(isPlayer, moveType = 'normal') {
@@ -1296,21 +1462,29 @@
 
         createMoveEffect(sprite, target, moveType) {
             const color = MOVE_EFFECT_COLORS[moveType] || MOVE_EFFECT_COLORS.normal;
+            if (this.reducedMotion) {
+                target.userData.hitUntil = performance.now() + 260;
+                this.moveEffects.push(this.createImpactEffect(target.position, color, moveType));
+                return;
+            }
             const group = new T.Group();
-            const particleCount = moveType === 'electric' ? 18 : 14;
+            const particleCount = this.effectiveQuality === 'low' ? 8 : moveType === 'electric' ? 18 : 14;
+            const geometries = [];
+            const material = new T.MeshBasicMaterial({
+                color, transparent: true, opacity: 0.86,
+                blending: moveType === 'rock' || moveType === 'ground' || moveType === 'grass' ? T.NormalBlending : T.AdditiveBlending,
+                depthWrite: false
+            });
             for (let index = 0; index < particleCount; index += 1) {
-                let geometry;
-                if (moveType === 'grass' || moveType === 'bug') geometry = new T.ConeGeometry(0.055, 0.22, 3);
-                else if (moveType === 'electric') geometry = new T.BoxGeometry(0.055, 0.2, 0.055);
-                else if (moveType === 'rock' || moveType === 'ground') geometry = new T.DodecahedronGeometry(0.08, 0);
-                else geometry = new T.SphereGeometry(0.07 + (index % 3) * 0.018, 7, 5);
-                const material = new T.MeshBasicMaterial({
-                    color,
-                    transparent: true,
-                    opacity: 0.72 + (index % 4) * 0.07,
-                    blending: moveType === 'rock' || moveType === 'ground' || moveType === 'grass' ? T.NormalBlending : T.AdditiveBlending,
-                    depthWrite: false
-                });
+                const variant = ['grass', 'bug', 'electric', 'rock', 'ground'].includes(moveType) ? 0 : index % 3;
+                let geometry = geometries[variant];
+                if (!geometry) {
+                    if (moveType === 'grass' || moveType === 'bug') geometry = new T.ConeGeometry(0.055, 0.22, 3);
+                    else if (moveType === 'electric') geometry = new T.BoxGeometry(0.055, 0.2, 0.055);
+                    else if (moveType === 'rock' || moveType === 'ground') geometry = new T.DodecahedronGeometry(0.08, 0);
+                    else geometry = new T.SphereGeometry(0.07 + variant * 0.018, 7, 5);
+                    geometries[variant] = geometry;
+                }
                 const particle = new T.Mesh(geometry, material);
                 const angle = (index / particleCount) * Math.PI * 2;
                 const radius = 0.08 + (index % 5) * 0.035;
@@ -1342,12 +1516,15 @@
             );
             ring.lookAt(this.camera.position);
             group.add(ring);
-            for (let index = 0; index < 12; index += 1) {
+            const sparkCount = this.reducedMotion ? 0 : this.effectiveQuality === 'low' ? 6 : 12;
+            const sparkGeometry = sparkCount ? new T.SphereGeometry(0.045, 6, 4) : null;
+            const sparkMaterial = sparkCount ? new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false }) : null;
+            for (let index = 0; index < sparkCount; index += 1) {
                 const spark = new T.Mesh(
-                    new T.SphereGeometry(0.045, 6, 4),
-                    new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false })
+                    sparkGeometry,
+                    sparkMaterial
                 );
-                const angle = (index / 12) * Math.PI * 2;
+                const angle = (index / sparkCount) * Math.PI * 2;
                 spark.position.set(Math.cos(angle) * 0.16, Math.sin(angle) * 0.16, (index % 3 - 1) * 0.06);
                 spark.userData.direction = new T.Vector3(Math.cos(angle), Math.sin(angle), (index % 3 - 1) * 0.25).normalize();
                 group.add(spark);
@@ -1369,15 +1546,11 @@
         }
 
         setWildVisible(visible) {
+            this.wildVisible = !!visible;
             if (this.wildSprite) this.wildSprite.visible = visible;
         }
 
         setPlayerImage(url) {
-            if (this.playerSprite) {
-                this.scene.remove(this.playerSprite);
-                disposeObject(this.playerSprite);
-                this.playerSprite = null;
-            }
             this.loadPokemon('player', url);
         }
 
@@ -1385,9 +1558,10 @@
             if (this.playerSprite) this.playerSprite.userData.fleeAt = performance.now();
         }
 
-        animate() {
-            if (this.destroyed) return;
-            const elapsed = this.clock.getElapsedTime();
+        animate(now) {
+            if (!this.beginFrame(now)) return;
+            const elapsed = this.reducedMotion ? 0 : this.animationTime;
+            const frameScale = this.deltaSeconds * 60;
             [this.playerSprite, this.wildSprite].forEach((sprite, index) => {
                 if (!sprite) return;
                 sprite.lookAt(this.camera.position);
@@ -1417,8 +1591,8 @@
             if (this.attackAnimation) {
                 const animation = this.attackAnimation;
                 const progress = Math.min(1, (performance.now() - animation.start) / animation.duration);
-                const lunge = Math.sin(progress * Math.PI) * 0.74;
-                const direction = animation.target.position.clone().sub(animation.origin).normalize();
+                const lunge = this.reducedMotion ? 0 : Math.sin(progress * Math.PI) * 0.74;
+                const direction = this.attackDirection.copy(animation.target.position).sub(animation.origin).normalize();
                 animation.sprite.position.copy(animation.origin).add(direction.multiplyScalar(lunge));
                 if (progress >= 1) {
                     animation.sprite.position.copy(animation.origin);
@@ -1433,11 +1607,11 @@
                     const eased = 1 - (1 - progress) ** 2;
                     effect.group.position.lerpVectors(effect.start, effect.end, eased);
                     effect.group.position.y += Math.sin(progress * Math.PI) * 0.65;
-                    effect.group.rotation.x += 0.08;
-                    effect.group.rotation.y += 0.11;
+                    effect.group.rotation.x += 0.08 * frameScale;
+                    effect.group.rotation.y += 0.11 * frameScale;
                     effect.group.children.forEach(child => {
                         if (child.isMesh) {
-                            child.rotation.z += child.userData.spin || 0.04;
+                            child.rotation.z += (child.userData.spin || 0.04) * frameScale;
                             child.material.opacity = Math.max(0, 0.9 - progress * 0.35);
                         }
                     });
@@ -1448,11 +1622,11 @@
                         this.moveEffects.push(this.createImpactEffect(effect.end, effect.color, effect.moveType));
                     }
                 } else {
-                    const scale = 0.7 + progress * 2.8;
+                    const scale = this.reducedMotion ? 1.5 : 0.7 + progress * 2.8;
                     effect.group.scale.setScalar(scale);
                     effect.group.children.forEach(child => {
                         if (child.isMesh) {
-                            if (child.userData.direction) child.position.addScaledVector(child.userData.direction, 0.028);
+                            if (child.userData.direction && !this.reducedMotion) child.position.addScaledVector(child.userData.direction, 0.028 * frameScale);
                             child.material.opacity = Math.max(0, 1 - progress);
                         }
                     });
@@ -1464,11 +1638,11 @@
             }
 
             this.camera.position.copy(this.baseCameraPosition);
-            if (this.cameraPulseUntil > performance.now()) {
+            if (!this.reducedMotion && this.cameraPulseUntil > performance.now()) {
                 const progress = (performance.now() - this.cameraPulseStarted) / (this.cameraPulseUntil - this.cameraPulseStarted);
                 this.camera.position.z -= Math.sin(progress * Math.PI) * 0.38;
             }
-            if (this.shakeUntil > performance.now()) {
+            if (!this.reducedMotion && this.shakeUntil > performance.now()) {
                 this.camera.position.x += (Math.random() - 0.5) * 0.13;
                 this.camera.position.y += (Math.random() - 0.5) * 0.1;
             }
@@ -1477,9 +1651,9 @@
             for (let index = this.damageLabels.length - 1; index >= 0; index -= 1) {
                 const label = this.damageLabels[index];
                 const progress = Math.min(1, (performance.now() - label.start) / label.duration);
-                label.sprite.position.y = label.baseY + progress * 0.75;
+                label.sprite.position.y = label.baseY + (this.reducedMotion ? 0 : progress * 0.75);
                 label.sprite.material.opacity = 1 - Math.max(0, (progress - 0.48) / 0.52);
-                label.sprite.scale.multiplyScalar(1 + (1 - progress) * 0.003);
+                if (!this.reducedMotion) label.sprite.scale.multiplyScalar(Math.pow(1 + (1 - progress) * 0.003, frameScale));
                 if (progress >= 1) {
                     this.scene.remove(label.sprite);
                     disposeObject(label.sprite);
@@ -1488,13 +1662,11 @@
             }
 
             this.renderer.render(this.scene, this.camera);
-            this.frame = requestAnimationFrame(this.animate);
         }
 
         destroy() {
-            this.destroyed = true;
-            cancelAnimationFrame(this.frame);
-            this.resizeObserver?.disconnect();
+            if (this.destroyed) return;
+            this.stopRendering();
             disposeObject(this.scene);
             this.renderer.dispose();
         }
